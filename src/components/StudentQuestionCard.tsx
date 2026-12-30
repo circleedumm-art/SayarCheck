@@ -1,4 +1,4 @@
-import { Check, CheckCircle2, XCircle, ArrowLeft, ArrowRight } from 'lucide-react';
+import { Check, CheckCircle2, XCircle, ArrowLeft, ArrowRight, Bookmark } from 'lucide-react';
 import {
   type AnswerValue,
   type Question,
@@ -42,6 +42,9 @@ interface StudentQuestionCardProps {
   onCheck?: () => void;
   onPrev?: () => void;
   onNext?: () => void;
+  isFlagged?: boolean;
+  onToggleFlag?: () => void;
+  isActive?: boolean;
 }
 
 export function StudentQuestionCard({
@@ -58,6 +61,9 @@ export function StudentQuestionCard({
   onCheck,
   onPrev,
   onNext,
+  isFlagged = false,
+  onToggleFlag,
+  isActive = false,
 }: StudentQuestionCardProps) {
   const isManual = isManualReviewQuestion(question.type);
   const result =
@@ -70,16 +76,22 @@ export function StudentQuestionCard({
   const isMyUI = locale === 'my';
 
   const cardClass = isQuiz
-    ? 'rounded-3xl border-2 border-amber-200/80 bg-white p-5 sm:p-7 shadow-sm'
+    ? 'glass-card rounded-3xl border-[#C86D2D]/25 p-5 sm:p-7'
     : isExam
-    ? 'rounded-lg border border-slate-300 bg-white p-5 sm:p-6'
-    : 'rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xs';
+    ? `glass-card-exam rounded-2xl p-5 sm:p-6 ${
+        isFlagged
+          ? 'ring-2 ring-[#C86D2D]/45 border-[#C86D2D]/50'
+          : isActive
+          ? 'ring-2 ring-[#6E2430]/35 border-[#6E2430]/40'
+          : ''
+      }`
+    : 'glass-card rounded-3xl border-[#2D6A6E]/20 p-5 sm:p-6';
 
   const badgeClass = isQuiz
-    ? 'rounded-xl bg-amber-100 text-amber-800'
+    ? 'rounded-xl bg-[#F6E6D4] text-[#9A4E1A]'
     : isExam
-    ? 'rounded bg-slate-900 text-white'
-    : 'rounded-lg bg-teal-50 text-teal-800 border border-teal-200';
+    ? 'rounded-md bg-[#261C21] text-[#F5F1E8]'
+    : 'rounded-xl bg-[#DCECEF] text-[#235457] border border-[#2D6A6E]/20';
 
   const stringVal = typeof value === 'string' ? value : '';
   const arrayVal = Array.isArray(value) ? value : [];
@@ -112,14 +124,14 @@ export function StudentQuestionCard({
       value={stringVal}
       onChange={(e) => onChange(e.target.value)}
       lang={locale === 'my' ? 'my' : 'en'}
-      className={`mx-1 inline-block max-w-full rounded-lg border px-3 py-1.5 text-sm font-semibold focus:outline-none focus:ring-4 ${
+      className={`mx-1 inline-block max-w-full rounded-xl border px-3 py-1.5 text-sm font-semibold focus:outline-none focus:ring-4 ${
         isMyUI ? 'font-my' : ''
       } ${
         isQuiz
-          ? 'border-amber-300 bg-amber-50 text-slate-900 focus:border-amber-500 focus:ring-amber-200/50'
+          ? 'border-[#C86D2D]/35 bg-[#F6E6D4]/55 text-[#1E2028] focus:border-[#C86D2D] focus:ring-[#C86D2D]/15'
           : isExam
-          ? 'border-slate-400 bg-white text-slate-950 focus:border-slate-900 focus:ring-slate-300/50'
-          : 'border-teal-300 bg-teal-50/50 text-slate-900 focus:border-teal-600 focus:ring-teal-200/50'
+          ? 'border-[#261C21]/30 bg-white text-[#1E2028] focus:border-[#6E2430] focus:ring-[#6E2430]/15'
+          : 'border-[#2D6A6E]/35 bg-[#DCECEF]/55 text-[#1E2028] focus:border-[#2D6A6E] focus:ring-[#2D6A6E]/15'
       }`}
     >
       <option value="">{pickText(PORTAL_STRINGS.room.selectPlaceholder, locale)}</option>
@@ -231,14 +243,48 @@ export function StudentQuestionCard({
             </span>
           )}
         </div>
-        <span
-          lang={isMyUI ? 'my' : 'en'}
-          className={`text-xs font-semibold text-slate-500 shrink-0 ${
-            isMyUI ? 'font-my' : ''
-          }`}
-        >
-          {formatPointsLabel(question.points, locale)}
-        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          {onToggleFlag && (
+            <button
+              type="button"
+              onClick={onToggleFlag}
+              lang={isMyUI ? 'my' : 'en'}
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                isMyUI ? 'font-my' : ''
+              } ${
+                isFlagged
+                  ? 'border-[#C86D2D]/45 bg-[#F6E6D4] text-[#9A4E1A]'
+                  : 'border-[#1E2028]/12 bg-white/75 text-[#575B66] hover:border-[#C86D2D]/35 hover:text-[#9A4E1A]'
+              }`}
+              title={pickText(
+                isFlagged
+                  ? PORTAL_STRINGS.room.flagged
+                  : PORTAL_STRINGS.room.flagForReview,
+                locale
+              )}
+            >
+              <Bookmark
+                className={`h-3 w-3 shrink-0 ${isFlagged ? 'fill-current' : ''}`}
+              />
+              <span className="hidden sm:inline">
+                {pickText(
+                  isFlagged
+                    ? PORTAL_STRINGS.room.flagged
+                    : PORTAL_STRINGS.room.flagForReview,
+                  locale
+                )}
+              </span>
+            </button>
+          )}
+          <span
+            lang={isMyUI ? 'my' : 'en'}
+            className={`text-xs font-semibold text-[#575B66] shrink-0 ${
+              isMyUI ? 'font-my' : ''
+            }`}
+          >
+            {formatPointsLabel(question.points, locale)}
+          </span>
+        </div>
       </div>
 
       {/* Optional Per-Question Listening Audio */}
@@ -284,15 +330,15 @@ export function StudentQuestionCard({
             const optData = resolveContent(opt.text, opt.textMy, locale);
             const optionStyle = selected
               ? isQuiz
-                ? 'border-amber-500 bg-amber-50 text-slate-900 ring-2 ring-amber-200'
+                ? 'border-[#C86D2D] bg-[#F6E6D4]/85 text-[#1E2028] ring-2 ring-[#C86D2D]/20'
                 : isExam
-                ? 'border-slate-900 bg-slate-900 text-white'
-                : 'border-teal-600 bg-teal-50 text-slate-900 ring-2 ring-teal-100'
+                ? 'border-[#261C21] bg-[#261C21] text-[#F5F1E8]'
+                : 'border-[#2D6A6E] bg-[#DCECEF]/85 text-[#1E2028] ring-2 ring-[#2D6A6E]/20'
               : isQuiz
-              ? 'border-slate-200 bg-slate-50/60 hover:border-amber-300 hover:bg-amber-50/40 text-slate-800'
+              ? 'border-[#1E2028]/10 bg-white/65 hover:border-[#C86D2D]/40 hover:bg-[#F6E6D4]/45 text-[#1E2028]'
               : isExam
-              ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-900'
-              : 'border-slate-200 bg-white hover:border-teal-300 hover:bg-teal-50/30 text-slate-800';
+              ? 'border-[#261C21]/18 bg-white/90 hover:border-[#6E2430]/40 hover:bg-[#F5F1E8]/60 text-[#1E2028]'
+              : 'border-[#1E2028]/10 bg-white/70 hover:border-[#2D6A6E]/40 hover:bg-[#DCECEF]/40 text-[#1E2028]';
 
             return (
               <button
@@ -300,24 +346,24 @@ export function StudentQuestionCard({
                 type="button"
                 onClick={() => onChange(opt.id)}
                 className={`w-full flex items-center gap-3.5 border px-4 py-3 text-left text-sm cursor-pointer ${
-                  isQuiz ? 'rounded-2xl font-medium' : isExam ? 'rounded-md' : 'rounded-xl'
+                  isQuiz ? 'rounded-2xl font-medium' : isExam ? 'rounded-xl' : 'rounded-xl'
                 } ${optionStyle}`}
               >
                 <span
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
                     selected
                       ? isExam
-                        ? 'border-white bg-white'
+                        ? 'border-[#F5F1E8] bg-[#F5F1E8]'
                         : isQuiz
-                        ? 'border-amber-500 bg-amber-500'
-                        : 'border-teal-600 bg-teal-600'
-                      : 'border-slate-300'
+                        ? 'border-[#C86D2D] bg-[#C86D2D]'
+                        : 'border-[#2D6A6E] bg-[#2D6A6E]'
+                      : 'border-[#1E2028]/25'
                   }`}
                 >
                   {selected && (
                     <span
                       className={`h-2 w-2 rounded-full ${
-                        isExam ? 'bg-slate-900' : 'bg-white'
+                        isExam ? 'bg-[#261C21]' : 'bg-white'
                       }`}
                     />
                   )}
@@ -354,15 +400,15 @@ export function StudentQuestionCard({
             const optData = resolveContent(opt.text, opt.textMy, locale);
             const optionStyle = selected
               ? isQuiz
-                ? 'border-amber-500 bg-amber-50 text-slate-900 ring-2 ring-amber-200'
+                ? 'border-[#C86D2D] bg-[#F6E6D4]/85 text-[#1E2028] ring-2 ring-[#C86D2D]/20'
                 : isExam
-                ? 'border-slate-900 bg-slate-100 text-slate-950 ring-1 ring-slate-900'
-                : 'border-teal-600 bg-teal-50 text-slate-900 ring-2 ring-teal-100'
+                ? 'border-[#261C21] bg-[#261C21]/8 text-[#1E2028] ring-1 ring-[#261C21]'
+                : 'border-[#2D6A6E] bg-[#DCECEF]/85 text-[#1E2028] ring-2 ring-[#2D6A6E]/20'
               : isQuiz
-              ? 'border-slate-200 bg-slate-50/60 hover:border-amber-300 text-slate-800'
+              ? 'border-[#1E2028]/10 bg-white/65 hover:border-[#C86D2D]/40 text-[#1E2028]'
               : isExam
-              ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-900'
-              : 'border-slate-200 bg-white hover:border-teal-300 text-slate-800';
+              ? 'border-[#261C21]/18 bg-white/90 hover:bg-[#F5F1E8]/60 text-[#1E2028]'
+              : 'border-[#1E2028]/10 bg-white/70 hover:border-[#2D6A6E]/40 text-[#1E2028]';
 
             return (
               <button
@@ -370,18 +416,18 @@ export function StudentQuestionCard({
                 type="button"
                 onClick={() => toggleMulti(opt.id)}
                 className={`w-full flex items-center gap-3.5 border px-4 py-3 text-left text-sm cursor-pointer ${
-                  isQuiz ? 'rounded-2xl font-medium' : isExam ? 'rounded-md' : 'rounded-xl'
+                  isQuiz ? 'rounded-2xl font-medium' : isExam ? 'rounded-xl' : 'rounded-xl'
                 } ${optionStyle}`}
               >
                 <span
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 ${
                     selected
                       ? isExam
-                        ? 'border-slate-900 bg-slate-900 text-white'
+                        ? 'border-[#261C21] bg-[#261C21] text-[#F5F1E8]'
                         : isQuiz
-                        ? 'border-amber-500 bg-amber-500 text-white'
-                        : 'border-teal-600 bg-teal-600 text-white'
-                      : 'border-slate-300 text-transparent'
+                        ? 'border-[#C86D2D] bg-[#C86D2D] text-white'
+                        : 'border-[#2D6A6E] bg-[#2D6A6E] text-white'
+                      : 'border-[#1E2028]/25 text-transparent'
                   }`}
                 >
                   <Check className="h-3.5 w-3.5" strokeWidth={3} />

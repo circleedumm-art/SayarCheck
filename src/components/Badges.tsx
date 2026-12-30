@@ -1,12 +1,14 @@
-import { Sparkles, ClipboardCheck, ShieldCheck } from 'lucide-react';
+import { Sparkles, ClipboardCheck, ShieldCheck, ShieldAlert, AlertTriangle } from 'lucide-react';
 import {
   MODE_LABELS,
   SKILL_LABELS,
+  type IntegrityLog,
   type SkillTag,
   type SubmissionStatus,
   type TestMode,
   type TestStatus,
 } from '../types/sayarcheck';
+import { getIntegrityLevel } from '../utils/grading';
 import {
   PORTAL_STRINGS,
   pickText,
@@ -23,9 +25,9 @@ export function ModeBadge({
   locale?: PortalLocale;
 }) {
   const styles: Record<TestMode, string> = {
-    quiz: 'bg-amber-50 text-amber-800 border-amber-200',
-    assessment: 'bg-teal-50 text-teal-800 border-teal-200',
-    exam: 'bg-slate-900 text-white border-slate-900',
+    quiz: 'bg-[#F6E6D4]/90 text-[#9A4E1A] border-[#C86D2D]/25',
+    assessment: 'bg-[#DCECEF]/90 text-[#235457] border-[#2D6A6E]/25',
+    exam: 'bg-[#261C21] text-[#F5F1E8] border-[#6E2430]/60',
   };
 
   const Icon =
@@ -125,6 +127,49 @@ export function SkillBadge({
       } ${styles[skill]}`}
     >
       {label}
+    </span>
+  );
+}
+
+export function IntegrityBadge({ log }: { log?: IntegrityLog }) {
+  const level = getIntegrityLevel(log);
+  const switches = log?.tabSwitchCount ?? 0;
+  const exits = log?.fullscreenExitCount ?? 0;
+
+  if (level === 'flagged') {
+    const detail =
+      exits > 0 && switches > 0
+        ? `${switches} switches · ${exits} exit${exits > 1 ? 's' : ''}`
+        : exits > 0
+        ? `${exits} fullscreen exit${exits > 1 ? 's' : ''}`
+        : `${switches} tab switches`;
+    return (
+      <span
+        title={detail}
+        className="inline-flex items-center gap-1 rounded-full border border-[#A8323E]/35 bg-[#A8323E]/12 px-2.5 py-0.5 text-[11px] font-semibold text-[#6E2430] whitespace-nowrap"
+      >
+        <ShieldAlert className="h-3 w-3 shrink-0" />
+        Flagged ({switches + exits})
+      </span>
+    );
+  }
+
+  if (level === 'caution') {
+    return (
+      <span
+        title={`${switches} tab switch${switches > 1 ? 'es' : ''}`}
+        className="inline-flex items-center gap-1 rounded-full border border-[#C86D2D]/35 bg-[#F6E6D4]/85 px-2.5 py-0.5 text-[11px] font-semibold text-[#9A4E1A] whitespace-nowrap"
+      >
+        <AlertTriangle className="h-3 w-3 shrink-0" />
+        Caution ({switches})
+      </span>
+    );
+  }
+
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-[#2D6A6E]/25 bg-[#DCECEF]/80 px-2.5 py-0.5 text-[11px] font-semibold text-[#235457] whitespace-nowrap">
+      <ShieldCheck className="h-3 w-3 shrink-0" />
+      Clean
     </span>
   );
 }

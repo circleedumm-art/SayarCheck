@@ -2,18 +2,26 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
+  AlertTriangle,
+  ArrowRight,
+  Bookmark,
   BookOpen,
   CheckCircle2,
   Clock,
   Eye,
+  Keyboard,
   Loader2,
+  Lock,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
   Save,
   Send,
+  ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Trophy,
   XCircle,
-  ArrowRight,
-  RotateCcw,
 } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { ModeBadge, SkillBadge } from '../components/Badges';
@@ -21,6 +29,7 @@ import { ConfettiBurst } from '../components/ConfettiBurst';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { AudioPlayer } from '../components/AudioPlayer';
 import { StudentQuestionCard } from '../components/StudentQuestionCard';
+import { useExamProctor } from '../hooks/useExamProctor';
 import {
   clearStudentDraft,
   getTestByShareCode,
@@ -56,7 +65,7 @@ import {
   gradeQuestion,
   gradeSubmission,
   isQuestionAnswered,
-  shuffleArray,
+  shuffleArraySeeded,
 } from '../utils/grading';
 
 type Stage = 'loading' | 'not_found' | 'closed' | 'join' | 'taking' | 'complete';
@@ -69,12 +78,16 @@ export function StudentPortalPage() {
   const [locale, setLocale] = useState<PortalLocale>(() => loadPortalLocale());
   const [stage, setStage] = useState<Stage>('loading');
   const [test, setTest] = useState<Test | null>(null);
-  const [orderedSections, setOrderedSections] = useState<Test['sections']>([]);
+  const [attemptSeed, setAttemptSeed] = useState<string>(() => generateId('att'));
 
   const [studentName, setStudentName] = useState('');
   const [studentRef, setStudentRef] = useState('');
   const [answers, setAnswers] = useState<Record<string, AnswerValue>>({});
   const [checkedMap, setCheckedMap] = useState<Record<string, boolean>>({});
+  const [flaggedIds, setFlaggedIds] = useState<string[]>([]);
+  const [activeQuestionId, setActiveQuestionId] = useState<string | null>(null);
+  const [rulesAccepted, setRulesAccepted] = useState(false);
+
   const [startedAt, setStartedAt] = useState<string>('');
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -82,8 +95,11 @@ export function StudentPortalPage() {
   const [draftRestored, setDraftRestored] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<number | null>(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [copyBlockedNotice, setCopyBlockedNotice] = useState(false);
 
   const submittedRef = useRef(false);
+  const submitFnRef = useRef<() => Promise<void>>(async () => {});
+  const copyTimerRef = useRef<number | null>(null);
 
   const handleLocaleChange = (next: PortalLocale) => {
     setLocale(next);
@@ -91,6 +107,29 @@ export function StudentPortalPage() {
   };
 
   const isMyUI = locale === 'my';
+  const isQuiz = test?.mode === 'quiz';
+  const isExam = test?.mode === 'exam';
+
+  const showCopyBlockedCue = useCallback(() => {
+    setCopyBlockedNotice(true);
+    if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopyBlockedNotice(false), 2600);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const proctor = useExamProctor({
+    enabled: stage === 'taking' && Boolean(isExam),
+    settings: test?.settings,
+    onCopyBlocked: showCopyBlockedCue,
+    onLimitExceeded: () => {
+      void submitFnRef.current();
+    },
+  });
 
   // Load test by share code
   useEffect(() => {
@@ -112,21 +151,18 @@ export function StudentPortalPage() {
       }
 
       setTest(loaded);
-      const prepared = loaded.sections.map((sec) => ({
-        ...sec,
-        questions: loaded.settings.shuffleQuestions
-          ? shuffleArray(sec.questions)
-          : sec.questions,
-      }));
-      setOrderedSections(prepared);
 
       const draft = loadStudentDraft(loaded.shareCode);
       if (draft && draft.studentName && !isPreview) {
         setStudentName(draft.studentName);
         setStudentRef(draft.studentRef ?? '');
         setAnswers(draft.answers ?? {});
+        setFlaggedIds(draft.flaggedIds ?? []);
         setStartedAt(draft.startedAt);
+        setAttemptSeed(draft.attemptSeed || generateId('att'));
         setDraftRestored(true);
+      } else {
+        setAttemptSeed(generateId('att'));
       }
 
       setStage('join');
@@ -134,14 +170,54 @@ export function StudentPortalPage() {
     void load();
   }, [shareCode, isPreview]);
 
+  // Deterministic per-attempt ordering of questions & options
+  const orderedSections = useMemo(() => {
+    if (!test) return [];
+    const shuffleQs = Boolean(test.settings.shuffleQuestions);
+    const shuffleOpts = Boolean(test.settings.shuffleOptions);
+    return test.sections.map((sec) => {
+      const qs = shuffleQs
+        ? shuffleArraySeeded(sec.questions, `${attemptSeed}:sec:${sec.id}`)
+        : sec.questions;
+      const mappedQs = shuffleOpts
+        ? qs.map((q) => {
+            if (
+              q.options &&
+              q.options.length > 1 &&
+              (q.type === 'mcq_single' || q.type === 'mcq_multi' || q.type === 'dropdown')
+            ) {
+              return {
+                ...q,
+                options: shuffleArraySeeded(q.options, `${attemptSeed}:opt:${q.id}`),
+              };
+            }
+            return q;
+          })
+        : qs;
+      return { ...sec, questions: mappedQs };
+    });
+  }, [test, attemptSeed]);
+
   const allQuestions: Question[] = useMemo(
     () => orderedSections.flatMap((s) => s.questions),
     [orderedSections]
   );
 
+  useEffect(() => {
+    if (stage === 'taking' && !activeQuestionId && allQuestions.length > 0) {
+      setActiveQuestionId(allQuestions[0].id);
+    }
+  }, [stage, activeQuestionId, allQuestions]);
+
   const answeredCount = useMemo(
     () => allQuestions.filter((q) => isQuestionAnswered(q, answers[q.id])).length,
     [allQuestions, answers]
+  );
+
+  const flaggedSet = useMemo(() => new Set(flaggedIds), [flaggedIds]);
+  const flaggedCount = useMemo(
+    () => allQuestions.filter((q) => flaggedSet.has(q.id)).length,
+    [allQuestions, flaggedSet]
   );
 
   const progressPercent =
@@ -149,18 +225,20 @@ export function StudentPortalPage() {
       ? Math.round((answeredCount / allQuestions.length) * 100)
       : 0;
 
-  // Save draft on answer change
+  // Save draft on answer or flag change
   useEffect(() => {
     if (stage !== 'taking' || !test || isPreview) return;
     saveStudentDraft(test.shareCode, {
       studentName,
       studentRef: studentRef.trim() || undefined,
       answers,
+      flaggedIds,
+      attemptSeed,
       startedAt,
       savedAt: new Date().toISOString(),
     });
     setDraftSavedAt(Date.now());
-  }, [answers, stage, test, studentName, studentRef, startedAt, isPreview]);
+  }, [answers, flaggedIds, stage, test, studentName, studentRef, startedAt, attemptSeed, isPreview]);
 
   const submitTest = useCallback(async () => {
     if (!test || submittedRef.current) return;
@@ -169,6 +247,7 @@ export function StudentPortalPage() {
     setSubmitting(true);
     try {
       const summary = gradeSubmission(test, answers);
+      const log = isExam ? proctor.getIntegrityLog() : undefined;
       const record: Submission = {
         id: generateId('sub'),
         testId: test.id,
@@ -182,6 +261,12 @@ export function StudentPortalPage() {
         percentage: summary.percentage,
         skillBreakdown: summary.skillBreakdown,
         status: summary.status,
+        integrityLog:
+          log && (log.events.length > 0 || log.tabSwitchCount > 0 || log.fullscreenExitCount > 0)
+            ? log
+            : isExam
+            ? { tabSwitchCount: 0, fullscreenExitCount: 0, events: [] }
+            : undefined,
         startedAt: startedAt || new Date().toISOString(),
         submittedAt: new Date().toISOString(),
       };
@@ -190,13 +275,18 @@ export function StudentPortalPage() {
         await saveSubmission(record, !isFirebaseConfigured);
         clearStudentDraft(test.shareCode);
       }
+      if (proctor.isFullscreen) {
+        await proctor.exitFullscreen();
+      }
       setSubmission(record);
       setStage('complete');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setSubmitting(false);
     }
-  }, [test, answers, studentName, studentRef, startedAt, isPreview]);
+  }, [test, answers, studentName, studentRef, startedAt, isPreview, isExam, proctor]);
+
+  submitFnRef.current = submitTest;
 
   // Countdown timer
   useEffect(() => {
@@ -232,18 +322,82 @@ export function StudentPortalPage() {
     return () => window.clearInterval(interval);
   }, [stage, test, startedAt, submitTest]);
 
-  const handleStart = (e: FormEvent) => {
+  const scrollToQuestion = useCallback((qId: string) => {
+    setActiveQuestionId(qId);
+    const el = document.getElementById(`student-q-${qId}`);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, []);
+
+  // Keyboard Next / Prev navigation inside the test room
+  useEffect(() => {
+    if (stage !== 'taking' || allQuestions.length === 0) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (showConfirmModal || proctor.warning) return;
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      const moveBy = (delta: number) => {
+        const curIdx = activeQuestionId
+          ? allQuestions.findIndex((q) => q.id === activeQuestionId)
+          : 0;
+        const safeIdx = curIdx >= 0 ? curIdx : 0;
+        const nextIdx = Math.max(0, Math.min(allQuestions.length - 1, safeIdx + delta));
+        if (nextIdx !== curIdx || !activeQuestionId) {
+          scrollToQuestion(allQuestions[nextIdx].id);
+        }
+      };
+
+      if (e.altKey && (e.key.toLowerCase() === 'n' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        moveBy(1);
+      } else if (e.altKey && (e.key.toLowerCase() === 'p' || e.key === 'ArrowLeft')) {
+        e.preventDefault();
+        moveBy(-1);
+      } else if (!isTyping && e.key === 'ArrowRight') {
+        moveBy(1);
+      } else if (!isTyping && e.key === 'ArrowLeft') {
+        moveBy(-1);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [stage, allQuestions, activeQuestionId, showConfirmModal, proctor.warning, scrollToQuestion]);
+
+  const handleStart = async (e: FormEvent) => {
     e.preventDefault();
-    if (!studentName.trim()) return;
+    if (!studentName.trim() || !test) return;
+
+    const needsRuleGate =
+      test.mode === 'exam' &&
+      Boolean(
+        test.settings.requireFullscreen ||
+          test.settings.detectTabSwitches ||
+          test.settings.blockCopyPaste
+      );
+    if (needsRuleGate && !rulesAccepted) return;
+
+    if (test.mode === 'exam' && test.settings.requireFullscreen) {
+      await proctor.enterFullscreen();
+    }
+
     if (!startedAt) {
       setStartedAt(new Date().toISOString());
     }
+    proctor.resetLog();
     submittedRef.current = false;
     setStage('taking');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleAnswerChange = (qId: string, val: AnswerValue | undefined) => {
+    setActiveQuestionId(qId);
     setAnswers((prev) => {
       const next = { ...prev };
       if (val === undefined) delete next[qId];
@@ -255,18 +409,19 @@ export function StudentPortalPage() {
     }
   };
 
-  const scrollToQuestion = (qId: string) => {
-    const el = document.getElementById(`student-q-${qId}`);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const toggleFlag = (qId: string) => {
+    setFlaggedIds((prev) =>
+      prev.includes(qId) ? prev.filter((id) => id !== qId) : [...prev, qId]
+    );
   };
 
   // Loading state
   if (stage === 'loading') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+      <div className="min-h-screen bg-brand-canvas flex items-center justify-center">
         <div
           lang={isMyUI ? 'my' : 'en'}
-          className={`flex items-center gap-3 text-sm font-medium text-slate-600 ${
+          className={`glass-pill flex items-center gap-3 rounded-full px-5 py-3 text-sm font-semibold text-[#575B66] ${
             isMyUI ? 'font-my' : ''
           }`}
         >
@@ -280,26 +435,26 @@ export function StudentPortalPage() {
   // Not found
   if (stage === 'not_found' || !test) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 text-center">
+      <div className="min-h-screen bg-brand-canvas flex flex-col items-center justify-center px-4 text-center">
         <Logo size="lg" />
-        <div className="mt-8 max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+        <div className="glass-card mt-8 max-w-md rounded-3xl p-8">
           <div className="flex justify-center mb-4">
             <LanguageSwitcher locale={locale} onChange={handleLocaleChange} compact />
           </div>
-          <AlertCircle className="mx-auto h-10 w-10 text-rose-500" />
+          <AlertCircle className="mx-auto h-10 w-10 text-[#A8323E]" />
           <h1
             lang={isMyUI ? 'my' : 'en'}
-            className={`mt-3 text-xl font-bold text-slate-900 ${isMyUI ? 'font-my' : ''}`}
+            className={`mt-3 text-xl font-bold text-[#1E2028] ${isMyUI ? 'font-my' : ''}`}
           >
             {pickText(PORTAL_STRINGS.notFound.title, locale)}
           </h1>
-          <p className="mt-2 text-sm text-slate-500">
-            <span className="font-mono font-semibold text-slate-800">{shareCode}</span>
+          <p className="mt-2 text-sm text-[#575B66]">
+            <span className="font-mono font-bold text-[#6E2430]">{shareCode}</span>
           </p>
           <Link
             to="/"
             lang={isMyUI ? 'my' : 'en'}
-            className={`mt-6 inline-flex items-center justify-center rounded-xl bg-brand-gradient px-5 py-2.5 text-sm font-semibold text-white hover:opacity-95 ${
+            className={`btn-brand mt-6 inline-flex items-center justify-center rounded-full px-6 py-2.5 text-sm font-semibold ${
               isMyUI ? 'font-my' : ''
             }`}
           >
@@ -310,8 +465,6 @@ export function StudentPortalPage() {
     );
   }
 
-  const isQuiz = test.mode === 'quiz';
-  const isExam = test.mode === 'exam';
   const totalQs = flattenQuestions(test).length;
   const totalPts = computeTotalPossibleScore(test);
 
@@ -321,16 +474,16 @@ export function StudentPortalPage() {
   // Closed
   if (stage === 'closed') {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 text-center">
+      <div className="min-h-screen bg-brand-canvas flex flex-col items-center justify-center px-4 text-center">
         <Logo size="lg" />
-        <div className="mt-8 max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+        <div className="glass-card mt-8 max-w-md rounded-3xl p-8">
           <div className="flex justify-center mb-4">
             <LanguageSwitcher locale={locale} onChange={handleLocaleChange} compact />
           </div>
           <ModeBadge mode={test.mode} locale={locale} />
           <h1
             lang={testTitleData.primaryLang}
-            className={`mt-4 text-xl font-bold text-slate-900 ${
+            className={`mt-4 text-xl font-bold text-[#1E2028] ${
               testTitleData.primaryLang === 'my' ? 'font-my' : ''
             }`}
           >
@@ -338,14 +491,14 @@ export function StudentPortalPage() {
           </h1>
           <p
             lang={isMyUI ? 'my' : 'en'}
-            className={`mt-2 text-sm text-slate-500 ${isMyUI ? 'font-my' : ''}`}
+            className={`mt-2 text-sm text-[#575B66] ${isMyUI ? 'font-my' : ''}`}
           >
             {pickText(PORTAL_STRINGS.closed.message, locale)}
           </p>
           <Link
             to="/"
             lang={isMyUI ? 'my' : 'en'}
-            className={`mt-6 inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 ${
+            className={`glass-pill mt-6 inline-flex items-center justify-center rounded-full px-6 py-2.5 text-sm font-semibold text-[#1E2028] hover:border-[#6E2430]/30 ${
               isMyUI ? 'font-my' : ''
             }`}
           >
@@ -357,15 +510,23 @@ export function StudentPortalPage() {
   }
 
   const pageBg = isQuiz
-    ? 'bg-gradient-to-b from-amber-50 via-orange-50/40 to-rose-50/40'
+    ? 'bg-quiz-canvas'
     : isExam
-    ? 'bg-slate-100'
-    : 'bg-slate-50';
+    ? 'bg-exam-canvas'
+    : 'bg-assessment-canvas';
+
+  const primaryBtnClass = isQuiz
+    ? 'rounded-2xl bg-[#C86D2D] hover:bg-[#B25C20] text-white shadow-md shadow-[#C86D2D]/25'
+    : isExam
+    ? 'rounded-xl bg-[#261C21] hover:bg-[#6E2430] text-[#F5F1E8] shadow-md shadow-[#261C21]/20'
+    : 'rounded-2xl bg-[#2D6A6E] hover:bg-[#225256] text-white shadow-md shadow-[#2D6A6E]/20';
 
   const startLabel = draftRestored
     ? PORTAL_STRINGS.join.resumeTest
     : isQuiz
     ? PORTAL_STRINGS.join.startQuiz
+    : isExam && test.settings.requireFullscreen
+    ? PORTAL_STRINGS.join.enterFullscreenStart
     : isExam
     ? PORTAL_STRINGS.join.startExam
     : PORTAL_STRINGS.join.startAssessment;
@@ -376,6 +537,28 @@ export function StudentPortalPage() {
     ? PORTAL_STRINGS.room.submitExam
     : PORTAL_STRINGS.room.submitAssessment;
 
+  const examRulesList: string[] = [];
+  if (isExam) {
+    if (test.settings.requireFullscreen) {
+      examRulesList.push(pickText(PORTAL_STRINGS.join.examRuleFullscreen, locale));
+    }
+    if (test.settings.detectTabSwitches) {
+      examRulesList.push(
+        pickText(
+          PORTAL_STRINGS.join.examRuleTabSwitch(test.settings.maxTabSwitches ?? 3),
+          locale
+        )
+      );
+    }
+    if (test.settings.blockCopyPaste) {
+      examRulesList.push(pickText(PORTAL_STRINGS.join.examRuleCopyPaste, locale));
+    }
+    if (test.settings.shuffleOptions) {
+      examRulesList.push(pickText(PORTAL_STRINGS.join.examRuleShuffle, locale));
+    }
+  }
+  const hasExamRuleGate = isExam && examRulesList.length > 0;
+
   // JOIN SCREEN
   if (stage === 'join') {
     return (
@@ -383,7 +566,7 @@ export function StudentPortalPage() {
         {isPreview && (
           <div
             lang={isMyUI ? 'my' : 'en'}
-            className={`bg-[#6E2430] px-4 py-2 text-center text-xs font-semibold text-white flex items-center justify-center gap-2 ${
+            className={`bg-brand-gradient px-4 py-2 text-center text-xs font-semibold text-white flex items-center justify-center gap-2 ${
               isMyUI ? 'font-my' : ''
             }`}
           >
@@ -402,7 +585,7 @@ export function StudentPortalPage() {
               onChange={handleLocaleChange}
               tone={test.mode}
             />
-            <span className="hidden sm:inline font-mono text-xs font-semibold text-slate-500 rounded-lg border border-slate-200 bg-white/90 px-2.5 py-1.5">
+            <span className="glass-pill hidden sm:inline font-mono text-xs font-bold text-[#6E2430] rounded-full px-3 py-1.5">
               {test.shareCode}
             </span>
           </div>
@@ -410,19 +593,15 @@ export function StudentPortalPage() {
 
         <main className="flex-1 flex items-center justify-center px-4 py-6 sm:py-8">
           <div
-            className={`w-full max-w-lg animate-fade-in-up bg-white p-6 sm:p-9 ${
-              isQuiz
-                ? 'rounded-3xl border-2 border-amber-200 shadow-lg shadow-amber-100'
-                : isExam
-                ? 'rounded-xl border border-slate-300 shadow-sm'
-                : 'rounded-2xl border border-slate-200 shadow-md'
+            className={`w-full max-w-xl animate-fade-in-up p-6 sm:p-9 ${
+              isExam ? 'glass-card-exam rounded-3xl' : 'glass-card rounded-3xl'
             }`}
           >
             <div className="flex flex-wrap items-center gap-2 mb-4">
               <ModeBadge mode={test.mode} locale={locale} />
               <span
                 lang={isMyUI ? 'my' : 'en'}
-                className={`inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-600 ${
+                className={`glass-pill inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-xs font-medium text-[#575B66] ${
                   isMyUI ? 'font-my' : ''
                 }`}
               >
@@ -438,7 +617,7 @@ export function StudentPortalPage() {
               </span>
               <span
                 lang={isMyUI ? 'my' : 'en'}
-                className={`text-xs font-medium text-slate-500 ${
+                className={`text-xs font-medium text-[#575B66] ${
                   isMyUI ? 'font-my' : ''
                 }`}
               >
@@ -450,14 +629,14 @@ export function StudentPortalPage() {
             <div className="space-y-1">
               <h1
                 lang={testTitleData.primaryLang}
-                className={`text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 ${
+                className={`text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1E2028] ${
                   testTitleData.primaryLang === 'my' ? 'font-my' : ''
                 }`}
               >
                 {testTitleData.primary}
               </h1>
               {testTitleData.secondary && (
-                <p lang="my" className="font-my text-base font-semibold text-slate-500">
+                <p lang="my" className="font-my text-base font-semibold text-[#575B66]">
                   {testTitleData.secondary}
                 </p>
               )}
@@ -467,14 +646,14 @@ export function StudentPortalPage() {
               <div className="mt-2.5 space-y-1">
                 <p
                   lang={testDescData.primaryLang}
-                  className={`text-sm text-slate-600 ${
+                  className={`text-sm text-[#575B66] ${
                     testDescData.primaryLang === 'my' ? 'font-my' : 'leading-relaxed'
                   }`}
                 >
                   {testDescData.primary}
                 </p>
                 {testDescData.secondary && (
-                  <p lang="my" className="font-my text-xs text-slate-500">
+                  <p lang="my" className="font-my text-xs text-[#575B66]/85">
                     {testDescData.secondary}
                   </p>
                 )}
@@ -484,7 +663,7 @@ export function StudentPortalPage() {
             {draftRestored && (
               <div
                 lang={isMyUI ? 'my' : 'en'}
-                className={`mt-4 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-800 ${
+                className={`mt-4 rounded-2xl border border-[#2D6A6E]/30 bg-[#DCECEF]/80 px-4 py-2.5 text-xs font-medium text-[#235457] ${
                   isMyUI ? 'font-my' : ''
                 }`}
               >
@@ -492,17 +671,58 @@ export function StudentPortalPage() {
               </div>
             )}
 
+            {/* Bilingual Exam Rules & Fullscreen Gate */}
+            {hasExamRuleGate && (
+              <div className="mt-5 rounded-2xl border border-[#6E2430]/25 bg-[#F5F1E8]/85 p-4 space-y-3">
+                <div className="flex items-center gap-2 text-xs font-bold text-[#6E2430]">
+                  <Lock className="h-3.5 w-3.5 shrink-0" />
+                  <span lang={isMyUI ? 'my' : 'en'} className={isMyUI ? 'font-my' : 'uppercase tracking-wider'}>
+                    {pickText(PORTAL_STRINGS.join.examRulesTitle, locale)}
+                  </span>
+                </div>
+                <ul className="space-y-2 text-xs text-[#1E2028]">
+                  {examRulesList.map((rule, i) => (
+                    <li key={i} className="flex items-start gap-2">
+                      <ShieldCheck className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#6E2430]" />
+                      <span lang={isMyUI ? 'my' : 'en'} className={isMyUI ? 'font-my' : 'leading-relaxed'}>
+                        {rule}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {locale === 'both' && (
+                  <p lang="my" className="font-my text-[11px] text-[#575B66] border-t border-[#1E2028]/10 pt-2">
+                    {PORTAL_STRINGS.join.examRulesTitle.my} — {PORTAL_STRINGS.join.examRuleFullscreen.my}
+                  </p>
+                )}
+                <label className="flex items-start gap-2.5 pt-2 border-t border-[#1E2028]/10 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={rulesAccepted}
+                    onChange={(e) => setRulesAccepted(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded accent-[#6E2430]"
+                  />
+                  <span
+                    lang={isMyUI ? 'my' : 'en'}
+                    className={`text-xs font-semibold text-[#1E2028] ${isMyUI ? 'font-my' : 'leading-snug'}`}
+                  >
+                    {pickText(PORTAL_STRINGS.join.examRuleAcknowledge, locale)}
+                  </span>
+                </label>
+              </div>
+            )}
+
             <form onSubmit={handleStart} className="mt-6 space-y-4">
               <div>
                 <label
                   lang={isMyUI ? 'my' : 'en'}
-                  className={`block text-xs font-bold text-slate-600 mb-1.5 ${
+                  className={`block text-xs font-bold text-[#575B66] mb-1.5 ${
                     locale === 'en' ? 'uppercase tracking-wider' : 'font-my'
                   }`}
                 >
                   {pickText(PORTAL_STRINGS.join.nameLabel, locale)}
                   {locale === 'both' && (
-                    <span lang="my" className="font-my ml-1.5 font-medium text-slate-400">
+                    <span lang="my" className="font-my ml-1.5 font-medium text-[#575B66]/75">
                       ({PORTAL_STRINGS.join.nameLabel.my.replace(' *', '')})
                     </span>
                   )}
@@ -514,14 +734,8 @@ export function StudentPortalPage() {
                   onChange={(e) => setStudentName(e.target.value)}
                   placeholder={pickText(PORTAL_STRINGS.join.namePlaceholder, locale)}
                   lang={isMyUI ? 'my' : 'en'}
-                  className={`w-full border px-4 py-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-4 ${
+                  className={`input-glass w-full rounded-2xl px-4 py-3 text-sm font-medium ${
                     isMyUI ? 'font-my' : ''
-                  } ${
-                    isQuiz
-                      ? 'rounded-2xl border-amber-200 focus:border-amber-500 focus:ring-amber-200/50'
-                      : isExam
-                      ? 'rounded-md border-slate-400 focus:border-slate-900 focus:ring-slate-300/50'
-                      : 'rounded-xl border-slate-300 focus:border-teal-600 focus:ring-teal-200/50'
                   }`}
                 />
               </div>
@@ -529,7 +743,7 @@ export function StudentPortalPage() {
               <div>
                 <label
                   lang={isMyUI ? 'my' : 'en'}
-                  className={`block text-xs font-semibold text-slate-500 mb-1.5 ${
+                  className={`block text-xs font-semibold text-[#575B66] mb-1.5 ${
                     isMyUI ? 'font-my' : ''
                   }`}
                 >
@@ -541,31 +755,23 @@ export function StudentPortalPage() {
                   onChange={(e) => setStudentRef(e.target.value)}
                   placeholder={pickText(PORTAL_STRINGS.join.refPlaceholder, locale)}
                   lang={isMyUI ? 'my' : 'en'}
-                  className={`w-full border px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-4 ${
+                  className={`input-glass w-full rounded-2xl px-4 py-2.5 text-sm ${
                     isMyUI ? 'font-my' : ''
-                  } ${
-                    isQuiz
-                      ? 'rounded-2xl border-slate-200 focus:border-amber-500 focus:ring-amber-200/50'
-                      : isExam
-                      ? 'rounded-md border-slate-300 focus:border-slate-900 focus:ring-slate-300/50'
-                      : 'rounded-xl border-slate-200 focus:border-teal-600 focus:ring-teal-200/50'
                   }`}
                 />
               </div>
 
               <button
                 type="submit"
+                disabled={hasExamRuleGate && !rulesAccepted}
                 lang={isMyUI ? 'my' : 'en'}
-                className={`w-full inline-flex items-center justify-center gap-2 py-3.5 text-sm font-bold text-white cursor-pointer shadow-sm ${
+                className={`w-full inline-flex items-center justify-center gap-2 py-3.5 text-sm font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                   isMyUI ? 'font-my' : ''
-                } ${
-                  isQuiz
-                    ? 'rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600'
-                    : isExam
-                    ? 'rounded-md bg-slate-900 hover:bg-slate-800'
-                    : 'rounded-xl bg-teal-600 hover:bg-teal-700'
-                }`}
+                } ${primaryBtnClass}`}
               >
+                {isExam && test.settings.requireFullscreen && (
+                  <Maximize2 className="h-4 w-4 shrink-0" />
+                )}
                 <span>{pickText(startLabel, locale)}</span>
                 <ArrowRight className="h-4 w-4 shrink-0" />
               </button>
@@ -574,7 +780,7 @@ export function StudentPortalPage() {
             {isExam && (
               <p
                 lang={isMyUI ? 'my' : 'en'}
-                className={`mt-4 text-[11px] text-center text-slate-500 ${
+                className={`mt-4 text-[11px] text-center text-[#575B66] ${
                   isMyUI ? 'font-my' : ''
                 }`}
               >
@@ -605,7 +811,7 @@ export function StudentPortalPage() {
 
     return (
       <div className={`min-h-screen ${pageBg} py-8 px-4`}>
-        <ConfettiBurst active={isQuiz && !hasPendingReview} />
+        <ConfettiBurst active={Boolean(isQuiz) && !hasPendingReview} />
 
         <div className="mx-auto max-w-2xl space-y-6 animate-fade-in-up">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -619,21 +825,17 @@ export function StudentPortalPage() {
           </div>
 
           <div
-            className={`bg-white p-7 sm:p-9 text-center ${
-              isQuiz
-                ? 'rounded-3xl border-2 border-amber-200 shadow-lg shadow-amber-100/80'
-                : isExam
-                ? 'rounded-xl border border-slate-300 shadow-xs'
-                : 'rounded-2xl border border-slate-200 shadow-sm'
+            className={`p-7 sm:p-9 text-center ${
+              isExam ? 'glass-card-exam rounded-3xl' : 'glass-card rounded-3xl'
             }`}
           >
             <div
               className={`mx-auto flex h-16 w-16 items-center justify-center rounded-2xl ${
                 isQuiz
-                  ? 'bg-amber-100 text-amber-600'
+                  ? 'bg-[#F6E6D4] text-[#C86D2D]'
                   : hasPendingReview
-                  ? 'bg-indigo-50 text-indigo-600'
-                  : 'bg-emerald-50 text-emerald-600'
+                  ? 'bg-[#6E2430]/12 text-[#6E2430]'
+                  : 'bg-[#DCECEF] text-[#2D6A6E]'
               }`}
             >
               {isQuiz ? (
@@ -649,7 +851,7 @@ export function StudentPortalPage() {
 
             <h1
               lang={isMyUI ? 'my' : 'en'}
-              className={`mt-4 text-2xl sm:text-3xl font-extrabold text-slate-900 ${
+              className={`mt-4 text-2xl sm:text-3xl font-extrabold text-[#1E2028] ${
                 isMyUI ? 'font-my' : ''
               }`}
             >
@@ -662,7 +864,7 @@ export function StudentPortalPage() {
 
             <p
               lang={isMyUI ? 'my' : 'en'}
-              className={`mt-2 text-sm text-slate-600 max-w-md mx-auto ${
+              className={`mt-2 text-sm text-[#575B66] max-w-md mx-auto ${
                 isMyUI ? 'font-my' : 'leading-relaxed'
               }`}
             >
@@ -677,7 +879,7 @@ export function StudentPortalPage() {
                   )}
             </p>
             {locale === 'both' && hasPendingReview && (
-              <p lang="my" className="font-my mt-1 text-xs text-slate-500 max-w-md mx-auto">
+              <p lang="my" className="font-my mt-1 text-xs text-[#575B66]/85 max-w-md mx-auto">
                 {PORTAL_STRINGS.complete.pendingReviewMessage.my}
               </p>
             )}
@@ -686,13 +888,13 @@ export function StudentPortalPage() {
               <div
                 className={`mt-6 inline-flex flex-col items-center rounded-2xl border px-8 py-5 ${
                   isQuiz
-                    ? 'border-amber-200 bg-amber-50/70'
-                    : 'border-slate-200 bg-slate-50'
+                    ? 'border-[#C86D2D]/25 bg-[#F6E6D4]/55'
+                    : 'border-[#1E2028]/10 bg-white/70'
                 }`}
               >
                 <span
                   lang={isMyUI ? 'my' : 'en'}
-                  className={`text-xs font-bold text-slate-500 ${
+                  className={`text-xs font-bold text-[#575B66] ${
                     locale === 'en' ? 'uppercase tracking-wider' : 'font-my'
                   }`}
                 >
@@ -700,14 +902,14 @@ export function StudentPortalPage() {
                 </span>
                 <span
                   className={`mt-1 text-4xl font-extrabold ${
-                    passed ? 'text-emerald-600' : 'text-slate-900'
+                    passed ? 'text-[#2D6A6E]' : 'text-[#1E2028]'
                   }`}
                 >
                   {submission.percentage}%
                 </span>
                 <span
                   lang={isMyUI ? 'my' : 'en'}
-                  className={`mt-0.5 text-xs font-medium text-slate-500 ${
+                  className={`mt-0.5 text-xs font-medium text-[#575B66] ${
                     isMyUI ? 'font-my' : ''
                   }`}
                 >
@@ -719,10 +921,10 @@ export function StudentPortalPage() {
             )}
 
             {!hasPendingReview && activeSkills.length > 0 && (
-              <div className="mt-6 text-left rounded-xl border border-slate-200 p-4 space-y-2.5">
+              <div className="mt-6 text-left rounded-2xl border border-[#1E2028]/10 bg-white/60 p-4 space-y-2.5">
                 <p
                   lang={isMyUI ? 'my' : 'en'}
-                  className={`text-[11px] font-bold text-slate-500 ${
+                  className={`text-[11px] font-bold text-[#575B66] ${
                     locale === 'en' ? 'uppercase tracking-wider' : 'font-my'
                   }`}
                 >
@@ -737,7 +939,7 @@ export function StudentPortalPage() {
                       <div className="flex justify-between text-xs mb-1">
                         <span
                           lang={isMyUI ? 'my' : 'en'}
-                          className={`font-semibold text-slate-700 ${
+                          className={`font-semibold text-[#1E2028] ${
                             isMyUI ? 'font-my' : ''
                           }`}
                         >
@@ -745,14 +947,14 @@ export function StudentPortalPage() {
                             ? `${PORTAL_STRINGS.skills[sk].en} · ${PORTAL_STRINGS.skills[sk].my}`
                             : pickText(PORTAL_STRINGS.skills[sk], locale)}
                         </span>
-                        <span className="text-slate-500">
+                        <span className="text-[#575B66]">
                           {data.earned}/{data.total} ({pct}%)
                         </span>
                       </div>
-                      <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                      <div className="h-2 w-full rounded-full bg-[#1E2028]/8 overflow-hidden">
                         <div
                           className={`h-full rounded-full ${
-                            isQuiz ? 'bg-amber-500' : 'bg-teal-600'
+                            isQuiz ? 'bg-[#C86D2D]' : 'bg-[#2D6A6E]'
                           }`}
                           style={{ width: `${pct}%` }}
                         />
@@ -771,11 +973,15 @@ export function StudentPortalPage() {
                     submittedRef.current = false;
                     setAnswers({});
                     setCheckedMap({});
+                    setFlaggedIds([]);
+                    setRulesAccepted(false);
                     setStartedAt('');
+                    setAttemptSeed(generateId('att'));
+                    proctor.resetLog();
                     setStage('join');
                   }}
                   lang={isMyUI ? 'my' : 'en'}
-                  className={`inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer ${
+                  className={`glass-pill inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-[#1E2028] cursor-pointer ${
                     isMyUI ? 'font-my' : ''
                   }`}
                 >
@@ -786,7 +992,7 @@ export function StudentPortalPage() {
               <Link
                 to="/"
                 lang={isMyUI ? 'my' : 'en'}
-                className={`inline-flex items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 ${
+                className={`btn-brand inline-flex items-center justify-center rounded-full px-6 py-2.5 text-sm font-semibold ${
                   isMyUI ? 'font-my' : ''
                 }`}
               >
@@ -799,10 +1005,10 @@ export function StudentPortalPage() {
           {isQuiz && (
             <div className="space-y-3">
               <div className="flex items-center gap-2 px-1">
-                <Sparkles className="h-4 w-4 text-amber-600" />
+                <Sparkles className="h-4 w-4 text-[#C86D2D]" />
                 <h2
                   lang={isMyUI ? 'my' : 'en'}
-                  className={`text-sm font-bold text-slate-900 ${isMyUI ? 'font-my' : ''}`}
+                  className={`text-sm font-bold text-[#1E2028] ${isMyUI ? 'font-my' : ''}`}
                 >
                   {pickText(PORTAL_STRINGS.complete.answerReview, locale)}
                 </h2>
@@ -813,21 +1019,21 @@ export function StudentPortalPage() {
                 return (
                   <div
                     key={q.id}
-                    className={`rounded-2xl border p-4 bg-white ${
-                      res.isCorrect ? 'border-emerald-200' : 'border-rose-200'
+                    className={`glass-card rounded-2xl p-4 ${
+                      res.isCorrect ? 'border-[#2D6A6E]/30' : 'border-[#A8323E]/30'
                     }`}
                   >
                     <div className="flex items-start gap-2.5">
                       {res.isCorrect ? (
-                        <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500 mt-0.5" />
+                        <CheckCircle2 className="h-5 w-5 shrink-0 text-[#2D6A6E] mt-0.5" />
                       ) : (
-                        <XCircle className="h-5 w-5 shrink-0 text-rose-500 mt-0.5" />
+                        <XCircle className="h-5 w-5 shrink-0 text-[#A8323E] mt-0.5" />
                       )}
                       <div className="flex-1 text-sm space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span
                             lang={qPrompt.primaryLang}
-                            className={`font-semibold text-slate-900 ${
+                            className={`font-semibold text-[#1E2028] ${
                               qPrompt.primaryLang === 'my' ? 'font-my' : ''
                             }`}
                           >
@@ -837,8 +1043,8 @@ export function StudentPortalPage() {
                             lang={isMyUI ? 'my' : 'en'}
                             className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                               res.isCorrect
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : 'bg-rose-50 text-rose-700'
+                                ? 'bg-[#DCECEF] text-[#235457]'
+                                : 'bg-[#A8323E]/12 text-[#6E2430]'
                             }`}
                           >
                             {res.isCorrect
@@ -847,20 +1053,20 @@ export function StudentPortalPage() {
                           </span>
                         </div>
                         {qPrompt.secondary && (
-                          <p lang="my" className="font-my text-xs text-slate-500">
+                          <p lang="my" className="font-my text-xs text-[#575B66]">
                             {qPrompt.secondary}
                           </p>
                         )}
-                        <p className="text-xs text-slate-600">
+                        <p className="text-xs text-[#575B66]">
                           <span lang={isMyUI ? 'my' : 'en'} className={isMyUI ? 'font-my' : ''}>
                             {pickText(PORTAL_STRINGS.complete.yourAnswer, locale)}
                           </span>{' '}
-                          <span className="font-medium">
+                          <span className="font-semibold text-[#1E2028]">
                             {getAnswerDisplay(q, answers[q.id])}
                           </span>
                         </p>
                         {!res.isCorrect && (
-                          <p className="text-xs text-emerald-700">
+                          <p className="text-xs text-[#235457]">
                             <span lang={isMyUI ? 'my' : 'en'} className={isMyUI ? 'font-my' : ''}>
                               {pickText(PORTAL_STRINGS.complete.correctAnswer, locale)}
                             </span>{' '}
@@ -882,16 +1088,21 @@ export function StudentPortalPage() {
   }
 
   // TEST ROOM (TAKING)
-  const lowTime = secondsLeft !== null && secondsLeft <= 300;
+  const criticalTime = secondsLeft !== null && secondsLeft < 120;
+  const warningTime = secondsLeft !== null && secondsLeft <= 300 && !criticalTime;
   const unansweredCount = allQuestions.length - answeredCount;
   let runningQNum = 0;
 
   return (
-    <div className={`min-h-screen ${pageBg} flex flex-col`}>
+    <div
+      className={`min-h-screen ${pageBg} flex flex-col ${
+        isExam && test.settings.blockCopyPaste ? 'select-none' : ''
+      }`}
+    >
       {isPreview && (
         <div
           lang={isMyUI ? 'my' : 'en'}
-          className={`bg-[#6E2430] px-4 py-1.5 text-center text-[11px] font-semibold text-white ${
+          className={`bg-brand-gradient px-4 py-1.5 text-center text-[11px] font-semibold text-white ${
             isMyUI ? 'font-my' : ''
           }`}
         >
@@ -899,22 +1110,20 @@ export function StudentPortalPage() {
         </div>
       )}
 
-      {/* Sticky Top Bar */}
-      <header
-        className={`sticky top-0 z-30 border-b backdrop-blur-md ${
-          isQuiz
-            ? 'border-amber-200/80 bg-white/95'
-            : isExam
-            ? 'border-slate-300 bg-white'
-            : 'border-slate-200 bg-white/95'
-        }`}
-      >
+      {/* Sticky Focus Top Bar */}
+      <header className={`sticky top-0 z-30 ${isExam ? 'glass-header-exam' : 'glass-header'}`}>
         <div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-2.5 px-4 py-2 sm:px-6">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            {!isExam && <ModeBadge mode={test.mode} compact locale={locale} />}
+            {!isExam ? (
+              <ModeBadge mode={test.mode} compact locale={locale} />
+            ) : (
+              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#261C21] text-[#F5F1E8]">
+                <Lock className="h-3.5 w-3.5" />
+              </span>
+            )}
             <h1
               lang={testTitleData.primaryLang}
-              className={`truncate font-bold text-slate-900 text-sm sm:text-base ${
+              className={`truncate font-bold text-[#1E2028] text-sm sm:text-base ${
                 testTitleData.primaryLang === 'my' ? 'font-my' : ''
               }`}
             >
@@ -933,24 +1142,57 @@ export function StudentPortalPage() {
             {!isPreview && draftSavedAt && (
               <span
                 lang={isMyUI ? 'my' : 'en'}
-                className={`hidden md:inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 ${
+                className={`hidden md:inline-flex items-center gap-1 rounded-full bg-[#DCECEF]/80 border border-[#2D6A6E]/20 px-2.5 py-1 text-[11px] font-semibold text-[#235457] ${
                   isMyUI ? 'font-my' : ''
                 }`}
               >
-                <Save className="h-3.5 w-3.5" />
-                {pickText(PORTAL_STRINGS.room.saved, locale)}
+                <Save className="h-3 w-3" />
+                {pickText(PORTAL_STRINGS.room.autosaveActive, locale)}
               </span>
+            )}
+
+            {isExam && proctor.fullscreenSupported && (
+              <button
+                type="button"
+                onClick={() =>
+                  void (proctor.isFullscreen
+                    ? proctor.exitFullscreen()
+                    : proctor.enterFullscreen())
+                }
+                title={pickText(
+                  proctor.isFullscreen
+                    ? PORTAL_STRINGS.room.exitFullscreen
+                    : PORTAL_STRINGS.room.enterFullscreen,
+                  locale
+                )}
+                className={`hidden sm:inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                  proctor.isFullscreen
+                    ? 'border-[#2D6A6E]/30 bg-[#DCECEF]/85 text-[#235457]'
+                    : 'border-[#6E2430]/30 bg-[#FFFCF6] text-[#6E2430]'
+                }`}
+              >
+                {proctor.isFullscreen ? (
+                  <Minimize2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5" />
+                )}
+                <span className="hidden lg:inline">
+                  {pickText(PORTAL_STRINGS.room.fullscreenOn, locale)}
+                </span>
+              </button>
             )}
 
             {secondsLeft !== null && (
               <div
                 title={pickText(PORTAL_STRINGS.room.timeLeft, locale)}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-xs sm:text-sm font-bold ${
-                  lowTime
-                    ? 'border-rose-300 bg-rose-50 text-rose-700 animate-pulse'
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-xs sm:text-sm font-bold ${
+                  criticalTime
+                    ? 'border-[#A8323E] bg-[#A8323E] text-white animate-pulse-crimson'
+                    : warningTime
+                    ? 'border-[#C86D2D]/50 bg-[#F6E6D4] text-[#9A4E1A]'
                     : isExam
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-slate-50 text-slate-800'
+                    ? 'border-[#261C21] bg-[#261C21] text-[#F5F1E8]'
+                    : 'glass-pill text-[#1E2028]'
                 }`}
               >
                 <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
@@ -963,14 +1205,14 @@ export function StudentPortalPage() {
               disabled={submitting}
               onClick={() => setShowConfirmModal(true)}
               lang={isMyUI ? 'my' : 'en'}
-              className={`inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 text-xs font-bold text-white cursor-pointer disabled:opacity-50 ${
+              className={`inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs font-bold cursor-pointer disabled:opacity-50 ${
                 isMyUI ? 'font-my' : ''
               } ${
                 isQuiz
-                  ? 'rounded-xl bg-amber-500 hover:bg-amber-600'
+                  ? 'rounded-full bg-[#C86D2D] text-white hover:bg-[#B25C20]'
                   : isExam
-                  ? 'rounded-md bg-slate-900 hover:bg-slate-800'
-                  : 'rounded-lg bg-teal-600 hover:bg-teal-700'
+                  ? 'rounded-full bg-brand-gradient text-white shadow-sm'
+                  : 'rounded-full bg-[#2D6A6E] text-white hover:bg-[#225256]'
               }`}
             >
               {submitting ? (
@@ -986,26 +1228,41 @@ export function StudentPortalPage() {
         </div>
 
         {/* Progress Bar */}
-        <div className="h-1 w-full bg-slate-100">
+        <div className="h-1 w-full bg-[#1E2028]/8">
           <div
             className={`h-full transition-all duration-300 ${
-              isQuiz ? 'bg-amber-500' : isExam ? 'bg-slate-900' : 'bg-teal-600'
+              isQuiz ? 'bg-[#C86D2D]' : isExam ? 'bg-brand-gradient' : 'bg-[#2D6A6E]'
             }`}
             style={{ width: `${progressPercent}%` }}
           />
         </div>
       </header>
 
+      {/* Subtle Copy Blocked Banner */}
+      {copyBlockedNotice && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 animate-pop-in">
+          <div
+            lang={isMyUI ? 'my' : 'en'}
+            className={`inline-flex items-center gap-2 rounded-full border border-[#A8323E]/40 bg-[#261C21] px-4 py-2 text-xs font-semibold text-[#F5F1E8] shadow-xl ${
+              isMyUI ? 'font-my' : ''
+            }`}
+          >
+            <ShieldAlert className="h-4 w-4 text-[#F6E6D4]" />
+            {pickText(PORTAL_STRINGS.room.copyBlockedToast, locale)}
+          </div>
+        </div>
+      )}
+
       {/* Main Content Grid */}
       <div
         className={`mx-auto w-full flex-1 px-4 py-6 sm:px-6 sm:py-8 ${
-          isExam ? 'max-w-6xl lg:grid lg:grid-cols-[1fr_240px] lg:gap-6' : 'max-w-3xl'
+          isExam ? 'max-w-6xl lg:grid lg:grid-cols-[1fr_256px] lg:gap-6' : 'max-w-3xl'
         }`}
       >
         <div className="space-y-8">
           {/* Calm Skill Progress Strip for Assessment */}
           {test.mode === 'assessment' && (
-            <div className="rounded-2xl border border-teal-200/70 bg-white p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="glass-card rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 {Array.from(new Set(allQuestions.map((q) => q.skill))).map((sk) => {
                   const skQs = allQuestions.filter((q) => q.skill === sk);
@@ -1015,17 +1272,17 @@ export function StudentPortalPage() {
                   return (
                     <span
                       key={sk}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1 text-xs"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white/75 border border-[#2D6A6E]/18 px-3 py-1 text-xs"
                     >
                       <span
                         lang={isMyUI ? 'my' : 'en'}
-                        className={`font-semibold text-slate-700 ${
+                        className={`font-semibold text-[#1E2028] ${
                           isMyUI ? 'font-my' : ''
                         }`}
                       >
                         {pickText(PORTAL_STRINGS.skills[sk], locale)}
                       </span>
-                      <span className="text-slate-400">
+                      <span className="text-[#575B66]">
                         {skDone}/{skQs.length}
                       </span>
                     </span>
@@ -1034,10 +1291,31 @@ export function StudentPortalPage() {
               </div>
               <span
                 lang={isMyUI ? 'my' : 'en'}
-                className={`text-xs font-bold text-teal-700 ${isMyUI ? 'font-my' : ''}`}
+                className={`text-xs font-bold text-[#2D6A6E] ${isMyUI ? 'font-my' : ''}`}
               >
                 {pickText(PORTAL_STRINGS.room.completePct(progressPercent), locale)}
               </span>
+            </div>
+          )}
+
+          {/* Exam Mode subtle keyboard tip */}
+          {isExam && (
+            <div
+              lang={isMyUI ? 'my' : 'en'}
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#261C21]/10 bg-[#FFFCF6]/70 px-4 py-2 text-[11px] text-[#575B66] ${
+                isMyUI ? 'font-my' : ''
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Keyboard className="h-3.5 w-3.5 text-[#6E2430]" />
+                {pickText(PORTAL_STRINGS.room.keyboardHint, locale)}
+              </span>
+              {proctor.integrityLog.tabSwitchCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#A8323E]/12 px-2.5 py-0.5 font-semibold text-[#6E2430]">
+                  <AlertTriangle className="h-3 w-3" />
+                  Switches: {proctor.integrityLog.tabSwitchCount}
+                </span>
+              )}
             </div>
           )}
 
@@ -1053,16 +1331,16 @@ export function StudentPortalPage() {
                 <div
                   className={`${
                     isExam
-                      ? 'border-b-2 border-slate-900 pb-2'
+                      ? 'border-b-2 border-[#261C21] pb-2'
                       : isQuiz
                       ? 'px-1'
-                      : 'border-b border-slate-200 pb-3'
+                      : 'border-b border-[#1E2028]/12 pb-3'
                   }`}
                 >
                   <div className="flex flex-wrap items-center gap-2.5">
                     <h2
                       lang={secTitle.primaryLang}
-                      className={`font-bold text-slate-900 ${
+                      className={`font-bold text-[#1E2028] ${
                         secTitle.primaryLang === 'my' ? 'font-my' : ''
                       } ${
                         isQuiz
@@ -1077,7 +1355,7 @@ export function StudentPortalPage() {
                     {!isExam && <SkillBadge skill={section.skill} locale={locale} />}
                   </div>
                   {secTitle.secondary && (
-                    <p lang="my" className="font-my mt-0.5 text-sm font-medium text-slate-500">
+                    <p lang="my" className="font-my mt-0.5 text-sm font-medium text-[#575B66]">
                       {secTitle.secondary}
                     </p>
                   )}
@@ -1099,32 +1377,32 @@ export function StudentPortalPage() {
                   <div
                     className={`p-5 sm:p-6 ${
                       isExam
-                        ? 'rounded-lg border border-slate-300 bg-white'
-                        : 'rounded-2xl border border-indigo-100 bg-white shadow-2xs'
+                        ? 'glass-card-exam rounded-2xl'
+                        : 'glass-card rounded-3xl'
                     }`}
                   >
                     <div
                       lang={isMyUI ? 'my' : 'en'}
-                      className={`flex items-center gap-2 text-xs font-bold text-slate-500 mb-3 ${
+                      className={`flex items-center gap-2 text-xs font-bold text-[#575B66] mb-3 ${
                         locale === 'en' ? 'uppercase tracking-wider' : 'font-my'
                       }`}
                     >
-                      <BookOpen className="h-3.5 w-3.5 shrink-0" />
+                      <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#6E2430]" />
                       {pickText(PORTAL_STRINGS.room.readingPassage, locale)}
                     </div>
                     <p
                       lang={secPassage.primaryLang}
-                      className={`text-sm sm:text-[15px] text-slate-800 whitespace-pre-line ${
+                      className={`text-sm sm:text-[15px] text-[#1E2028] whitespace-pre-line ${
                         secPassage.primaryLang === 'my' ? 'font-my' : 'leading-7'
-                      }`}
+                      } ${isExam && test.settings.blockCopyPaste ? 'select-none' : ''}`}
                     >
                       {secPassage.primary}
                     </p>
                     {secPassage.secondary && (
-                      <div className="mt-4 pt-4 border-t border-slate-100">
+                      <div className="mt-4 pt-4 border-t border-[#1E2028]/10">
                         <p
                           lang="my"
-                          className="font-my text-sm text-slate-600 whitespace-pre-line"
+                          className="font-my text-sm text-[#575B66] whitespace-pre-line"
                         >
                           {secPassage.secondary}
                         </p>
@@ -1157,13 +1435,16 @@ export function StudentPortalPage() {
                         shareCode={test.shareCode}
                         value={answers[question.id]}
                         onChange={(val) => handleAnswerChange(question.id, val)}
-                        showInstantFeedback={isQuiz && test.settings.showInstantFeedback}
+                        showInstantFeedback={Boolean(isQuiz) && test.settings.showInstantFeedback}
                         checked={Boolean(checkedMap[question.id])}
                         onCheck={() =>
                           setCheckedMap((prev) => ({ ...prev, [question.id]: true }))
                         }
                         onPrev={prevQ ? () => scrollToQuestion(prevQ.id) : undefined}
                         onNext={nextQ ? () => scrollToQuestion(nextQ.id) : undefined}
+                        isFlagged={flaggedSet.has(question.id)}
+                        onToggleFlag={() => toggleFlag(question.id)}
+                        isActive={isExam && activeQuestionId === question.id}
                       />
                     );
                   })}
@@ -1175,27 +1456,28 @@ export function StudentPortalPage() {
           {/* Bottom Submit Card */}
           <div
             className={`p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-              isQuiz
-                ? 'rounded-3xl bg-white border-2 border-amber-200'
-                : isExam
-                ? 'rounded-lg bg-white border border-slate-300'
-                : 'rounded-2xl bg-white border border-slate-200'
+              isExam ? 'glass-card-exam rounded-2xl' : 'glass-card rounded-3xl'
             }`}
           >
             <div>
               <p
                 lang={isMyUI ? 'my' : 'en'}
-                className={`text-sm font-bold text-slate-900 ${isMyUI ? 'font-my' : ''}`}
+                className={`text-sm font-bold text-[#1E2028] ${isMyUI ? 'font-my' : ''}`}
               >
                 {pickText(PORTAL_STRINGS.room.readyTitle, locale)}
               </p>
               <p
                 lang={isMyUI ? 'my' : 'en'}
-                className={`text-xs text-slate-500 ${isMyUI ? 'font-my' : ''}`}
+                className={`text-xs text-[#575B66] ${isMyUI ? 'font-my' : ''}`}
               >
                 {pickText(
                   PORTAL_STRINGS.room.readySubtitle(answeredCount, allQuestions.length),
                   locale
+                )}
+                {flaggedCount > 0 && (
+                  <span className="ml-2 font-semibold text-[#C86D2D]">
+                    · {flaggedCount} {pickText(PORTAL_STRINGS.room.flaggedLabel, locale)}
+                  </span>
                 )}
               </p>
             </div>
@@ -1204,15 +1486,9 @@ export function StudentPortalPage() {
               disabled={submitting}
               onClick={() => setShowConfirmModal(true)}
               lang={isMyUI ? 'my' : 'en'}
-              className={`inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-bold text-white cursor-pointer disabled:opacity-50 ${
+              className={`inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-bold cursor-pointer disabled:opacity-50 ${
                 isMyUI ? 'font-my' : ''
-              } ${
-                isQuiz
-                  ? 'rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600'
-                  : isExam
-                  ? 'rounded-md bg-slate-900 hover:bg-slate-800'
-                  : 'rounded-xl bg-teal-600 hover:bg-teal-700'
-              }`}
+              } ${primaryBtnClass}`}
             >
               {submitting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -1227,10 +1503,10 @@ export function StudentPortalPage() {
         {/* Exam Mode Sticky Question Navigator */}
         {isExam && (
           <aside className="mt-8 lg:mt-0">
-            <div className="lg:sticky lg:top-24 rounded-lg border border-slate-300 bg-white p-4 space-y-3">
+            <div className="glass-card-exam lg:sticky lg:top-24 rounded-2xl p-4 space-y-3.5">
               <p
                 lang={isMyUI ? 'my' : 'en'}
-                className={`text-xs font-bold text-slate-700 ${
+                className={`text-xs font-bold text-[#1E2028] ${
                   locale === 'en' ? 'uppercase tracking-wider' : 'font-my'
                 }`}
               >
@@ -1239,36 +1515,45 @@ export function StudentPortalPage() {
               <div className="grid grid-cols-5 gap-2">
                 {allQuestions.map((q, idx) => {
                   const answered = isQuestionAnswered(q, answers[q.id]);
+                  const flagged = flaggedSet.has(q.id);
+                  const active = activeQuestionId === q.id;
                   return (
                     <button
                       key={q.id}
                       type="button"
                       onClick={() => scrollToQuestion(q.id)}
-                      className={`h-9 rounded border text-xs font-bold cursor-pointer ${
+                      className={`relative h-9 rounded-lg border text-xs font-bold cursor-pointer ${
                         answered
-                          ? 'border-slate-900 bg-slate-900 text-white'
-                          : 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                      }`}
+                          ? 'border-[#261C21] bg-[#261C21] text-[#F5F1E8]'
+                          : 'border-[#261C21]/20 bg-white/90 text-[#1E2028] hover:border-[#6E2430]/50'
+                      } ${active ? 'ring-2 ring-[#A8323E]/60' : ''}`}
                     >
                       {idx + 1}
+                      {flagged && (
+                        <Bookmark className="absolute -top-1.5 -right-1 h-3.5 w-3.5 text-[#C86D2D] fill-[#C86D2D]" />
+                      )}
                     </button>
                   );
                 })}
               </div>
               <div
                 lang={isMyUI ? 'my' : 'en'}
-                className={`pt-2 border-t border-slate-200 space-y-1 text-[11px] text-slate-500 ${
+                className={`pt-2.5 border-t border-[#1E2028]/10 space-y-1.5 text-[11px] text-[#575B66] ${
                   isMyUI ? 'font-my' : ''
                 }`}
               >
                 <div className="flex items-center gap-2">
-                  <span className="h-3 w-3 rounded-xs bg-slate-900 inline-block shrink-0" />
+                  <span className="h-3 w-3 rounded bg-[#261C21] inline-block shrink-0" />
                   {pickText(PORTAL_STRINGS.room.answeredLabel, locale)} ({answeredCount})
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="h-3 w-3 rounded-xs border border-slate-300 bg-slate-50 inline-block shrink-0" />
+                  <span className="h-3 w-3 rounded border border-[#261C21]/25 bg-white inline-block shrink-0" />
                   {pickText(PORTAL_STRINGS.room.remainingLabel, locale)} (
                   {unansweredCount})
+                </div>
+                <div className="flex items-center gap-2">
+                  <Bookmark className="h-3 w-3 text-[#C86D2D] fill-[#C86D2D] shrink-0" />
+                  {pickText(PORTAL_STRINGS.room.flaggedLabel, locale)} ({flaggedCount})
                 </div>
               </div>
             </div>
@@ -1276,33 +1561,158 @@ export function StudentPortalPage() {
         )}
       </div>
 
-      {/* Confirm-Before-Submit Modal */}
+      {/* Anti-Cheat Warning Modal (Tab Switch / Fullscreen Exit) */}
+      {proctor.warning && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E2028]/55 backdrop-blur-sm p-4">
+          <div className="glass-card-exam w-full max-w-md rounded-3xl p-6 shadow-2xl animate-pop-in space-y-4 bg-[#FFFCF6]/95 border-[#A8323E]/35">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#A8323E]/12 text-[#A8323E]">
+                <ShieldAlert className="h-6 w-6" />
+              </div>
+              <div>
+                <h2
+                  lang={isMyUI ? 'my' : 'en'}
+                  className={`text-lg font-bold text-[#1E2028] ${isMyUI ? 'font-my' : ''}`}
+                >
+                  {proctor.warning.type === 'fullscreen_exit'
+                    ? pickText(PORTAL_STRINGS.room.warningTitleFullscreen, locale)
+                    : pickText(PORTAL_STRINGS.room.warningTitleTab, locale)}
+                </h2>
+                {locale === 'both' && (
+                  <p lang="my" className="font-my text-xs font-medium text-[#6E2430]">
+                    {proctor.warning.type === 'fullscreen_exit'
+                      ? PORTAL_STRINGS.room.warningTitleFullscreen.my
+                      : PORTAL_STRINGS.room.warningTitleTab.my}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <p
+              lang={isMyUI ? 'my' : 'en'}
+              className={`text-sm text-[#575B66] ${isMyUI ? 'font-my' : 'leading-relaxed'}`}
+            >
+              {proctor.warning.exceeded
+                ? pickText(PORTAL_STRINGS.room.warningExceeded, locale)
+                : proctor.warning.type === 'fullscreen_exit'
+                ? pickText(PORTAL_STRINGS.room.warningBodyFullscreen, locale)
+                : pickText(
+                    PORTAL_STRINGS.room.warningBodyTab(
+                      proctor.warning.count,
+                      proctor.warning.maxSwitches
+                    ),
+                    locale
+                  )}
+            </p>
+            {locale === 'both' && !proctor.warning.exceeded && (
+              <p lang="my" className="font-my text-xs text-[#575B66]">
+                {proctor.warning.type === 'fullscreen_exit'
+                  ? PORTAL_STRINGS.room.warningBodyFullscreen.my
+                  : PORTAL_STRINGS.room.warningBodyTab(
+                      proctor.warning.count,
+                      proctor.warning.maxSwitches
+                    ).my}
+              </p>
+            )}
+
+            {!proctor.warning.exceeded && (
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={proctor.dismissWarning}
+                  lang={isMyUI ? 'my' : 'en'}
+                  className={`rounded-full border border-[#1E2028]/14 bg-white px-4 py-2.5 text-xs font-semibold text-[#1E2028] hover:bg-[#F5F1E8] cursor-pointer ${
+                    isMyUI ? 'font-my' : ''
+                  }`}
+                >
+                  {pickText(PORTAL_STRINGS.room.dismissWarning, locale)}
+                </button>
+                {test.settings.requireFullscreen && proctor.fullscreenSupported && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await proctor.enterFullscreen();
+                      proctor.dismissWarning();
+                    }}
+                    lang={isMyUI ? 'my' : 'en'}
+                    className={`btn-brand inline-flex items-center justify-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-bold cursor-pointer ${
+                      isMyUI ? 'font-my' : ''
+                    }`}
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" />
+                    {pickText(PORTAL_STRINGS.room.returnToFullscreen, locale)}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Pre-Submit Summary Modal */}
       {showConfirmModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E2028]/45 backdrop-blur-xs p-4"
           onClick={() => setShowConfirmModal(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl animate-pop-in space-y-4"
+            className="glass-card-exam w-full max-w-md rounded-3xl p-6 shadow-2xl animate-pop-in space-y-4 bg-[#FFFCF6]/95"
             onClick={(e) => e.stopPropagation()}
           >
             <div>
               <h2
                 lang={isMyUI ? 'my' : 'en'}
-                className={`text-lg font-bold text-slate-900 ${isMyUI ? 'font-my' : ''}`}
+                className={`text-lg font-bold text-[#1E2028] ${isMyUI ? 'font-my' : ''}`}
               >
                 {pickText(PORTAL_STRINGS.room.confirmTitle, locale)}
               </h2>
               {locale === 'both' && (
-                <p lang="my" className="font-my text-sm font-medium text-slate-500">
+                <p lang="my" className="font-my text-sm font-medium text-[#575B66]">
                   {PORTAL_STRINGS.room.confirmTitle.my}
                 </p>
               )}
             </div>
 
+            {/* Summary counts: Answered / Unanswered / Flagged */}
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="rounded-2xl border border-[#2D6A6E]/25 bg-[#DCECEF]/70 p-3 text-center">
+                <p className="text-xl font-extrabold text-[#235457]">{answeredCount}</p>
+                <p
+                  lang={isMyUI ? 'my' : 'en'}
+                  className={`text-[11px] font-semibold text-[#235457] ${
+                    isMyUI ? 'font-my' : ''
+                  }`}
+                >
+                  {pickText(PORTAL_STRINGS.room.summaryAnswered, locale)}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#A8323E]/25 bg-[#A8323E]/10 p-3 text-center">
+                <p className="text-xl font-extrabold text-[#6E2430]">{unansweredCount}</p>
+                <p
+                  lang={isMyUI ? 'my' : 'en'}
+                  className={`text-[11px] font-semibold text-[#6E2430] ${
+                    isMyUI ? 'font-my' : ''
+                  }`}
+                >
+                  {pickText(PORTAL_STRINGS.room.summaryUnanswered, locale)}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#C86D2D]/30 bg-[#F6E6D4]/80 p-3 text-center">
+                <p className="text-xl font-extrabold text-[#9A4E1A]">{flaggedCount}</p>
+                <p
+                  lang={isMyUI ? 'my' : 'en'}
+                  className={`text-[11px] font-semibold text-[#9A4E1A] ${
+                    isMyUI ? 'font-my' : ''
+                  }`}
+                >
+                  {pickText(PORTAL_STRINGS.room.summaryFlagged, locale)}
+                </p>
+              </div>
+            </div>
+
             <p
               lang={isMyUI ? 'my' : 'en'}
-              className={`text-sm text-slate-600 ${
+              className={`text-sm text-[#575B66] ${
                 isMyUI ? 'font-my' : 'leading-relaxed'
               }`}
             >
@@ -1311,10 +1721,20 @@ export function StudentPortalPage() {
                 : pickText(PORTAL_STRINGS.room.confirmAllAnswered, locale)}
             </p>
             {locale === 'both' && (
-              <p lang="my" className="font-my text-xs text-slate-500">
+              <p lang="my" className="font-my text-xs text-[#575B66]">
                 {unansweredCount > 0
                   ? PORTAL_STRINGS.room.confirmUnanswered(unansweredCount).my
                   : PORTAL_STRINGS.room.confirmAllAnswered.my}
+              </p>
+            )}
+            {flaggedCount > 0 && (
+              <p
+                lang={isMyUI ? 'my' : 'en'}
+                className={`text-xs font-medium text-[#9A4E1A] ${
+                  isMyUI ? 'font-my' : ''
+                }`}
+              >
+                {pickText(PORTAL_STRINGS.room.reviewFlaggedHint, locale)}
               </p>
             )}
 
@@ -1323,7 +1743,7 @@ export function StudentPortalPage() {
                 type="button"
                 onClick={() => setShowConfirmModal(false)}
                 lang={isMyUI ? 'my' : 'en'}
-                className={`rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer ${
+                className={`rounded-full border border-[#1E2028]/14 bg-white px-4 py-2.5 text-sm font-semibold text-[#1E2028] hover:bg-[#F5F1E8] cursor-pointer ${
                   isMyUI ? 'font-my' : ''
                 }`}
               >
@@ -1334,15 +1754,9 @@ export function StudentPortalPage() {
                 disabled={submitting}
                 onClick={() => void submitTest()}
                 lang={isMyUI ? 'my' : 'en'}
-                className={`inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-white cursor-pointer disabled:opacity-50 ${
+                className={`inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold cursor-pointer disabled:opacity-50 ${
                   isMyUI ? 'font-my' : ''
-                } ${
-                  isQuiz
-                    ? 'bg-amber-500 hover:bg-amber-600'
-                    : isExam
-                    ? 'bg-slate-900 hover:bg-slate-800'
-                    : 'bg-teal-600 hover:bg-teal-700'
-                }`}
+                } ${primaryBtnClass}`}
               >
                 {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
                 {pickText(PORTAL_STRINGS.room.confirmProceed, locale)}

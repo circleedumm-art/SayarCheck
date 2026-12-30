@@ -52,18 +52,39 @@ export function ensureDemoSeeded(): void {
     return;
   }
 
-  // Backfill Burmese translations on untouched starter tests for returning demo sessions
+  // Backfill Burmese translations & Phase 3 Exam integrity settings on untouched starter tests
   const seedTests = createSeedTests(DEMO_OWNER_ID);
   let changed = false;
   const upgraded = existingTests.map((t) => {
     const seed = seedTests.find((s) => s.id === t.id);
-    if (seed && seed.titleMy && !t.titleMy) {
+    if (!seed) return t;
+    let next = t;
+    if (
+      t.id === 'test-midterm-exam' &&
+      t.settings.requireFullscreen === undefined
+    ) {
       changed = true;
-      return {
-        ...t,
+      next = {
+        ...next,
+        settings: {
+          ...seed.settings,
+          ...next.settings,
+          requireFullscreen: seed.settings.requireFullscreen,
+          detectTabSwitches: seed.settings.detectTabSwitches,
+          maxTabSwitches: seed.settings.maxTabSwitches,
+          blockCopyPaste: seed.settings.blockCopyPaste,
+          shuffleOptions: seed.settings.shuffleOptions,
+          autoSubmitOnLimit: seed.settings.autoSubmitOnLimit,
+        },
+      };
+    }
+    if (seed.titleMy && !next.titleMy) {
+      changed = true;
+      next = {
+        ...next,
         titleMy: seed.titleMy,
         descriptionMy: seed.descriptionMy,
-        sections: t.sections.map((sec) => {
+        sections: next.sections.map((sec) => {
           const seedSec = seed.sections.find((ss) => ss.id === sec.id);
           if (!seedSec) return sec;
           return {
@@ -87,8 +108,26 @@ export function ensureDemoSeeded(): void {
         }),
       };
     }
-    return t;
+    return next;
   });
+
+  // Backfill sample integrityLog on sub-005 for returning demo sessions
+  const currentSubsForBackfill = readJson<Submission[]>(SUBMISSIONS_KEY, []);
+  const sub5Idx = currentSubsForBackfill.findIndex(
+    (s) => s.id === 'sub-005' && !s.integrityLog
+  );
+  if (sub5Idx >= 0) {
+    const seedSubsAll = createSeedSubmissions(seedTests, DEMO_OWNER_ID);
+    const seedSub5 = seedSubsAll.find((s) => s.id === 'sub-005');
+    if (seedSub5?.integrityLog) {
+      const copySubs = [...currentSubsForBackfill];
+      copySubs[sub5Idx] = {
+        ...copySubs[sub5Idx],
+        integrityLog: seedSub5.integrityLog,
+      };
+      writeJson(SUBMISSIONS_KEY, copySubs);
+    }
+  }
   // Ensure SKL305 (Phase 2 Full Skills demo test) is present in returning demo sessions
   const existingIds = new Set(upgraded.map((t) => t.id));
   const missingSeeds = seedTests.filter((s) => !existingIds.has(s.id));
@@ -270,6 +309,8 @@ export interface StudentDraft {
   studentName: string;
   studentRef?: string;
   answers: Record<string, AnswerValue>;
+  flaggedIds?: string[];
+  attemptSeed?: string;
   startedAt: string;
   savedAt: string;
 }

@@ -14,6 +14,7 @@ import {
   Search,
   Loader2,
   Check,
+  ShieldCheck,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell';
 import { ModeBadge, TestStatusBadge } from '../components/Badges';
@@ -135,16 +136,16 @@ export function DashboardPage() {
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1E2028]">
             Teacher Dashboard
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-[#575B66]">
             Create, share, and grade your Quizzes, Assessments, and Exams in one place.
           </p>
         </div>
         <Link
           to="/builder/new"
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 hover:bg-indigo-700 shrink-0"
+          className="btn-brand inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold shrink-0"
         >
           <Plus className="h-4.5 w-4.5" strokeWidth={2.5} />
           Create New
@@ -153,66 +154,66 @@ export function DashboardPage() {
 
       {/* Summary Stat Cards */}
       <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xs">
+        <div className="glass-card rounded-3xl p-4 sm:p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Active Tests</span>
-            <span className="rounded-lg bg-emerald-50 p-1.5 text-emerald-600">
+            <span className="text-xs font-semibold text-[#575B66]">Active Tests</span>
+            <span className="rounded-xl bg-[#DCECEF] p-2 text-[#2D6A6E]">
               <FileText className="h-4 w-4" />
             </span>
           </div>
-          <p className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900">
+          <p className="mt-2.5 text-2xl sm:text-3xl font-bold text-[#1E2028]">
             {stats.activeTests}
           </p>
-          <p className="mt-0.5 text-xs text-slate-400">
+          <p className="mt-0.5 text-xs text-[#575B66]/80">
             {tests.length} total created
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xs">
+        <div className="glass-card rounded-3xl p-4 sm:p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Total Submissions</span>
-            <span className="rounded-lg bg-indigo-50 p-1.5 text-indigo-600">
+            <span className="text-xs font-semibold text-[#575B66]">Total Submissions</span>
+            <span className="rounded-xl bg-[#6E2430]/10 p-2 text-[#6E2430]">
               <Users className="h-4 w-4" />
             </span>
           </div>
-          <p className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900">
+          <p className="mt-2.5 text-2xl sm:text-3xl font-bold text-[#1E2028]">
             {stats.totalSubmissions}
           </p>
-          <p className="mt-0.5 text-xs text-slate-400">Across all tests</p>
+          <p className="mt-0.5 text-xs text-[#575B66]/80">Across all tests</p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xs">
+        <div className="glass-card rounded-3xl p-4 sm:p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Pending Review</span>
-            <span className="rounded-lg bg-amber-50 p-1.5 text-amber-600">
+            <span className="text-xs font-semibold text-[#575B66]">Pending Review</span>
+            <span className="rounded-xl bg-[#F6E6D4] p-2 text-[#C86D2D]">
               <Clock3 className="h-4 w-4" />
             </span>
           </div>
-          <p className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900">
+          <p className="mt-2.5 text-2xl sm:text-3xl font-bold text-[#1E2028]">
             {stats.pendingReview}
           </p>
-          <p className="mt-0.5 text-xs text-slate-400">
-            {stats.pendingReview > 0 ? 'Essays awaiting grades' : 'All caught up'}
+          <p className="mt-0.5 text-xs text-[#575B66]/80">
+            {stats.pendingReview > 0 ? 'Essays / audio awaiting grades' : 'All caught up'}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xs">
+        <div className="glass-card rounded-3xl p-4 sm:p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Average Score</span>
-            <span className="rounded-lg bg-sky-50 p-1.5 text-sky-600">
+            <span className="text-xs font-semibold text-[#575B66]">Average Score</span>
+            <span className="rounded-xl bg-[#261C21]/10 p-2 text-[#261C21]">
               <TrendingUp className="h-4 w-4" />
             </span>
           </div>
-          <p className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900">
+          <p className="mt-2.5 text-2xl sm:text-3xl font-bold text-[#1E2028]">
             {stats.totalSubmissions > 0 ? `${stats.avgScore}%` : '—'}
           </p>
-          <p className="mt-0.5 text-xs text-slate-400">Overall accuracy</p>
+          <p className="mt-0.5 text-xs text-[#575B66]/80">Overall accuracy</p>
         </div>
       </div>
 
       {/* Filter & Search Bar */}
       <div className="mt-8 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 overflow-x-auto">
+        <div className="glass-pill inline-flex items-center gap-1 rounded-full p-1 overflow-x-auto">
           {tabs.map((tab) => {
             const active = filterMode === tab.key;
             return (
@@ -220,16 +221,16 @@ export function DashboardPage() {
                 key={tab.key}
                 type="button"
                 onClick={() => setFilterMode(tab.key)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
                   active
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-brand-gradient text-white shadow-xs'
+                    : 'text-[#575B66] hover:bg-[#1E2028]/6 hover:text-[#1E2028]'
                 }`}
               >
                 {tab.label}
                 <span
                   className={`rounded-full px-1.5 py-0.2 text-[10px] ${
-                    active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
+                    active ? 'bg-white/20 text-white' : 'bg-[#1E2028]/8 text-[#575B66]'
                   }`}
                 >
                   {tab.count}
@@ -240,37 +241,37 @@ export function DashboardPage() {
         </div>
 
         <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#575B66]/70" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search title or code..."
-            className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
+            className="input-glass w-full rounded-full py-2 pl-9.5 pr-4 text-sm"
           />
         </div>
       </div>
 
       {/* Test Cards Grid */}
       {loading ? (
-        <div className="mt-12 flex items-center justify-center gap-2 text-sm text-slate-500">
-          <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
+        <div className="mt-12 flex items-center justify-center gap-2 text-sm text-[#575B66]">
+          <Loader2 className="h-5 w-5 animate-spin text-[#6E2430]" />
           Loading your tests...
         </div>
       ) : filteredTests.length === 0 ? (
-        <div className="mt-8 rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <FileText className="mx-auto h-10 w-10 text-slate-300" />
-          <h3 className="mt-3 text-base font-semibold text-slate-900">
+        <div className="glass-card mt-8 rounded-3xl border-dashed border-[#1E2028]/20 p-12 text-center">
+          <FileText className="mx-auto h-10 w-10 text-[#DACCB6]" />
+          <h3 className="mt-3 text-base font-bold text-[#1E2028]">
             No matching tests found
           </h3>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-[#575B66]">
             {search || filterMode !== 'all'
               ? 'Try clearing your filter or search query.'
               : 'Create your first Quiz, Assessment, or Exam to get started.'}
           </p>
           <Link
             to="/builder/new"
-            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+            className="btn-brand mt-5 inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold"
           >
             <Plus className="h-4 w-4" />
             Create New Test
@@ -285,21 +286,39 @@ export function DashboardPage() {
               (s) => s.status === 'pending_review'
             ).length;
             const isCopied = copiedId === test.id;
+            const isHardened =
+              test.mode === 'exam' &&
+              Boolean(
+                test.settings.requireFullscreen ||
+                  test.settings.detectTabSwitches ||
+                  test.settings.blockCopyPaste
+              );
 
             return (
               <article
                 key={test.id}
-                className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs hover:border-slate-300 hover:shadow-md"
+                className={`flex flex-col rounded-3xl p-5 hover:-translate-y-0.5 hover:shadow-xl ${
+                  test.mode === 'exam' ? 'glass-card-exam' : 'glass-card'
+                }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <ModeBadge mode={test.mode} />
                     <TestStatusBadge status={test.status} />
+                    {isHardened && (
+                      <span
+                        title="Proctoring rules enabled"
+                        className="inline-flex items-center gap-1 rounded-full bg-[#6E2430]/10 px-2 py-0.5 text-[10px] font-bold text-[#6E2430]"
+                      >
+                        <ShieldCheck className="h-3 w-3" />
+                        Hardened
+                      </span>
+                    )}
                   </div>
                   <button
                     type="button"
                     onClick={() => void handleDelete(test)}
-                    className="rounded-lg p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                    className="rounded-full p-1.5 text-[#575B66]/50 hover:bg-[#A8323E]/10 hover:text-[#A8323E] cursor-pointer"
                     title="Delete test"
                     aria-label="Delete test"
                   >
@@ -308,28 +327,28 @@ export function DashboardPage() {
                 </div>
 
                 <div className="mt-3.5 flex-1">
-                  <h2 className="text-base font-bold text-slate-900 leading-snug line-clamp-2">
+                  <h2 className="text-base font-bold text-[#1E2028] leading-snug line-clamp-2">
                     {test.title}
                   </h2>
-                  <p className="mt-1.5 text-xs text-slate-500 line-clamp-2 leading-relaxed">
+                  <p className="mt-1.5 text-xs text-[#575B66] line-clamp-2 leading-relaxed">
                     {test.description || 'No description added.'}
                   </p>
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-y border-slate-100 py-3 text-xs text-slate-600">
+                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-y border-[#1E2028]/8 py-3 text-xs text-[#575B66]">
                   <span>
-                    <strong className="text-slate-900">{qCount}</strong> questions
+                    <strong className="text-[#1E2028]">{qCount}</strong> questions
                   </span>
                   <span>
-                    <strong className="text-slate-900">{testSubs.length}</strong>{' '}
+                    <strong className="text-[#1E2028]">{testSubs.length}</strong>{' '}
                     submissions
                   </span>
                   {pendingCount > 0 && (
-                    <span className="font-semibold text-amber-700">
+                    <span className="font-semibold text-[#C86D2D]">
                       {pendingCount} needs review
                     </span>
                   )}
-                  <span className="ml-auto font-mono font-semibold text-slate-500">
+                  <span className="ml-auto font-mono font-bold text-[#6E2430]">
                     {test.shareCode}
                   </span>
                 </div>
@@ -338,10 +357,10 @@ export function DashboardPage() {
                   <button
                     type="button"
                     onClick={() => void handleCopyLink(test)}
-                    className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold cursor-pointer ${
+                    className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-semibold cursor-pointer ${
                       isCopied
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-slate-100'
+                        ? 'border-[#2D6A6E]/40 bg-[#DCECEF] text-[#235457]'
+                        : 'border-[#1E2028]/12 bg-[#FFFCF6]/80 text-[#1E2028] hover:border-[#6E2430]/30 hover:bg-white'
                     }`}
                   >
                     {isCopied ? (
@@ -360,7 +379,7 @@ export function DashboardPage() {
                   <Link
                     to={`/t/${test.shareCode}?preview=1`}
                     target="_blank"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#1E2028]/12 bg-[#FFFCF6]/80 px-2.5 py-2 text-xs font-semibold text-[#1E2028] hover:bg-white"
                     title="Preview as student"
                   >
                     <Eye className="h-3.5 w-3.5" />
@@ -369,7 +388,7 @@ export function DashboardPage() {
 
                   <Link
                     to={`/results/${test.id}`}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#6E2430]/25 bg-[#6E2430]/10 px-2.5 py-2 text-xs font-semibold text-[#6E2430] hover:bg-[#6E2430]/16"
                     title="View results & grading"
                   >
                     <BarChart2 className="h-3.5 w-3.5" />
@@ -378,7 +397,7 @@ export function DashboardPage() {
 
                   <Link
                     to={`/builder/${test.id}`}
-                    className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+                    className="inline-flex items-center justify-center rounded-xl border border-[#1E2028]/12 bg-[#FFFCF6]/80 p-2 text-[#575B66] hover:border-[#6E2430]/30 hover:bg-white hover:text-[#1E2028]"
                     title="Edit test"
                     aria-label="Edit test"
                   >
@@ -386,7 +405,7 @@ export function DashboardPage() {
                   </Link>
                 </div>
 
-                <p className="mt-2.5 text-[11px] text-slate-400">
+                <p className="mt-2.5 text-[11px] text-[#575B66]/70">
                   Updated {formatRelativeDate(test.updatedAt)}
                 </p>
               </article>

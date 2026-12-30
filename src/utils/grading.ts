@@ -361,6 +361,55 @@ export function shuffleArray<T>(items: T[]): T[] {
   return copy;
 }
 
+function hashSeed(seed: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+export function shuffleArraySeeded<T>(items: T[], seed: string): T[] {
+  const copy = [...items];
+  let state = hashSeed(seed) || 1;
+  const nextRand = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRand() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export type IntegrityLevel = 'clean' | 'caution' | 'flagged';
+
+export function getIntegrityLevel(
+  log?: { tabSwitchCount: number; fullscreenExitCount: number }
+): IntegrityLevel {
+  if (!log) return 'clean';
+  const switches = log.tabSwitchCount ?? 0;
+  const exits = log.fullscreenExitCount ?? 0;
+  if (switches >= 3 || exits >= 1) return 'flagged';
+  if (switches >= 1) return 'caution';
+  return 'clean';
+}
+
+export type CefrReadinessBand = 'Developing' | 'Approaching' | 'Proficient' | 'Strong';
+
+export function getCefrReadinessBand(
+  percentage: number,
+  passThreshold = 60
+): CefrReadinessBand {
+  const safeThreshold = Math.max(20, Math.min(95, passThreshold));
+  if (percentage >= Math.min(95, safeThreshold + 20)) return 'Strong';
+  if (percentage >= safeThreshold) return 'Proficient';
+  if (percentage >= Math.max(0, safeThreshold - 15)) return 'Approaching';
+  return 'Developing';
+}
+
 export function formatRelativeDate(isoString: string): string {
   const date = new Date(isoString);
   if (Number.isNaN(date.getTime())) return '—';

@@ -46,22 +46,22 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`pointer-events-auto animate-pop-in flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg backdrop-blur-sm ${
+            className={`pointer-events-auto animate-pop-in flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm font-medium shadow-lg backdrop-blur-xl ${
               t.variant === 'success'
-                ? 'border-emerald-200 bg-white/95 text-slate-900'
+                ? 'border-[#2D6A6E]/25 bg-[#FFFCF6]/92 text-[#1E2028]'
                 : t.variant === 'error'
-                ? 'border-rose-200 bg-white/95 text-rose-900'
-                : 'border-slate-200 bg-white/95 text-slate-800'
+                ? 'border-[#A8323E]/30 bg-[#FFFCF6]/95 text-[#6E2430]'
+                : 'border-white/75 bg-[#FFFCF6]/92 text-[#1E2028]'
             }`}
           >
             {t.variant === 'success' && (
-              <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-emerald-500" />
+              <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-[#2D6A6E]" />
             )}
             {t.variant === 'error' && (
-              <AlertCircle className="h-4.5 w-4.5 shrink-0 text-rose-500" />
+              <AlertCircle className="h-4.5 w-4.5 shrink-0 text-[#A8323E]" />
             )}
             {t.variant === 'info' && (
-              <Info className="h-4.5 w-4.5 shrink-0 text-indigo-500" />
+              <Info className="h-4.5 w-4.5 shrink-0 text-[#6E2430]" />
             )}
             <span className="flex-1">{t.message}</span>
             <button

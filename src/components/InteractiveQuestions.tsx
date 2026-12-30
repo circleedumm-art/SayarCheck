@@ -45,16 +45,16 @@ export function TrueFalseNGInput({
         const selected = value === item.key;
         const activeClass =
           mode === 'quiz'
-            ? 'border-amber-500 bg-amber-500 text-white shadow-sm'
+            ? 'border-[#C86D2D] bg-[#C86D2D] text-white shadow-sm'
             : mode === 'exam'
-            ? 'border-slate-900 bg-slate-900 text-white'
-            : 'border-teal-600 bg-teal-600 text-white shadow-sm';
+            ? 'border-[#261C21] bg-[#261C21] text-[#F5F1E8]'
+            : 'border-[#2D6A6E] bg-[#2D6A6E] text-white shadow-sm';
         const idleClass =
           mode === 'quiz'
-            ? 'border-amber-200 bg-amber-50/40 text-slate-800 hover:border-amber-400'
+            ? 'border-[#C86D2D]/25 bg-[#F6E6D4]/45 text-[#1E2028] hover:border-[#C86D2D]/60'
             : mode === 'exam'
-            ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50'
-            : 'border-slate-200 bg-white text-slate-800 hover:border-teal-400 hover:bg-teal-50/40';
+            ? 'border-[#261C21]/18 bg-white/90 text-[#1E2028] hover:bg-[#F5F1E8]/70'
+            : 'border-[#2D6A6E]/20 bg-white/75 text-[#1E2028] hover:border-[#2D6A6E]/55 hover:bg-[#DCECEF]/40';
 
         return (
           <button

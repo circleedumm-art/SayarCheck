@@ -22,23 +22,23 @@ export function LanguageSwitcher({
 }: LanguageSwitcherProps) {
   const activeClass =
     tone === 'quiz'
-      ? 'bg-amber-500 text-white shadow-xs'
+      ? 'bg-[#C86D2D] text-white shadow-xs'
       : tone === 'assessment'
-      ? 'bg-teal-600 text-white shadow-xs'
+      ? 'bg-[#2D6A6E] text-white shadow-xs'
       : tone === 'exam'
-      ? 'bg-slate-900 text-white shadow-xs'
-      : 'bg-[#6E2430] text-white shadow-xs';
+      ? 'bg-[#261C21] text-[#F5F1E8] shadow-xs'
+      : 'bg-brand-gradient text-white shadow-xs';
 
   return (
     <div
-      className={`inline-flex items-center rounded-xl border border-slate-200 bg-white/95 p-0.5 shadow-2xs ${
+      className={`glass-pill inline-flex items-center rounded-full p-0.5 ${
         compact ? 'gap-0.5' : 'gap-0.5'
       }`}
       role="group"
       aria-label="Portal language"
     >
       {!compact && (
-        <span className="hidden sm:inline-flex items-center pl-2 pr-1 text-slate-400">
+        <span className="hidden sm:inline-flex items-center pl-2 pr-1 text-[#575B66]">
           <Globe className="h-3.5 w-3.5" />
         </span>
       )}
@@ -50,12 +50,12 @@ export function LanguageSwitcher({
             type="button"
             onClick={() => onChange(opt.value)}
             lang={opt.isMy ? 'my' : 'en'}
-            className={`cursor-pointer rounded-lg font-semibold whitespace-nowrap ${
-              compact ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs'
+            className={`cursor-pointer rounded-full font-semibold whitespace-nowrap ${
+              compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1 text-xs'
             } ${opt.isMy ? 'leading-[1.5]' : ''} ${
               active
                 ? activeClass
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                : 'text-[#575B66] hover:bg-[#1E2028]/6 hover:text-[#1E2028]'
             }`}
           >
             {opt.label}

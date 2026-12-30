@@ -35,13 +35,13 @@ export function Logo({
         />
       </span>
       {showWordmark && (
-        <span className={`${textClass} font-bold tracking-tight text-slate-900`}>
+        <span className={`${textClass} font-bold tracking-tight text-[#1E2028]`}>
           Sayar
           <span
             className={
               subtle
-                ? 'text-slate-600'
-                : 'bg-gradient-to-r from-[#6E2430] to-[#A8323E] bg-clip-text text-transparent'
+                ? 'text-[#575B66]'
+                : 'text-brand-gradient'
             }
           >
             Check

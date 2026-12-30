@@ -100,6 +100,30 @@ export interface TestSettings {
   passScorePercent?: number;
   shuffleQuestions: boolean;
   showInstantFeedback: boolean;
+  // Phase 3 Exam Mode integrity settings (all optional for backward compatibility)
+  requireFullscreen?: boolean;
+  detectTabSwitches?: boolean;
+  maxTabSwitches?: number;
+  blockCopyPaste?: boolean;
+  shuffleOptions?: boolean;
+  autoSubmitOnLimit?: boolean;
+}
+
+export type IntegrityEventType =
+  | 'tab_switch'
+  | 'window_blur'
+  | 'fullscreen_exit'
+  | 'copy_blocked';
+
+export interface IntegrityEvent {
+  type: IntegrityEventType;
+  at: string;
+}
+
+export interface IntegrityLog {
+  tabSwitchCount: number;
+  fullscreenExitCount: number;
+  events: IntegrityEvent[];
 }
 
 export interface Test {
@@ -139,6 +163,7 @@ export interface Submission {
   percentage: number;
   skillBreakdown: SkillBreakdown;
   status: SubmissionStatus;
+  integrityLog?: IntegrityLog;
   startedAt: string;
   submittedAt: string;
 }

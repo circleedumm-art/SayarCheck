@@ -85,6 +85,34 @@ export const PORTAL_STRINGS = {
       en: 'Teacher Preview Mode — responses will not be saved to submissions.',
       my: 'ဆရာ/ဆရာမ အစမ်းကြည့်ရှုမှု — အဖြေများကို သိမ်းဆည်းမည် မဟုတ်ပါ။',
     },
+    examRulesTitle: {
+      en: 'Exam Rules & Focus Mode',
+      my: 'စာမေးပွဲ စည်းကမ်းများနှင့် အာရုံစူးစိုက်မှုစနစ်',
+    },
+    examRuleFullscreen: {
+      en: 'This exam runs in fullscreen mode. Exiting fullscreen will be logged.',
+      my: 'ဤစာမေးပွဲကို မျက်နှာပြင်အပြည့် (Fullscreen) ဖြင့် ဖြေဆိုရပါမည်။ ထွက်ပါက မှတ်တမ်းတင်ပါမည်။',
+    },
+    examRuleTabSwitch: (max: number): BilingualText => ({
+      en: `Switching tabs or leaving this window is monitored (warning after ${max} switches).`,
+      my: `တက်ဘ်ပြောင်းခြင်း သို့မဟုတ် ဝင်းဒိုးမှထွက်ခြင်းကို စောင့်ကြည့်နေပါမည် (${max} ကြိမ်ကျော်ပါက သတိပေးပါမည်)။`,
+    }),
+    examRuleCopyPaste: {
+      en: 'Copy, cut, paste, and right-click are disabled inside the exam room.',
+      my: 'စာမေးပွဲခန်းအတွင်း ကူးယူခြင်း၊ ကူးထည့်ခြင်းနှင့် Right-click နှိပ်ခြင်းတို့ကို ပိတ်ထားပါသည်။',
+    },
+    examRuleShuffle: {
+      en: 'Answer options are shuffled uniquely for your attempt.',
+      my: 'အဖြေရွေးချယ်စရာများကို သင့်အတွက် သီးသန့် အစီအစဉ်လဲလှယ်ထားပါသည်။',
+    },
+    examRuleAcknowledge: {
+      en: 'I understand the exam rules and agree to stay on this tab until I submit.',
+      my: 'စာမေးပွဲစည်းကမ်းများကို နားလည်ပြီး တင်သွင်းချိန်အထိ ဤစာမျက်နှာတွင်သာ ဆက်ရှိနေရန် သဘောတူပါသည်။',
+    },
+    enterFullscreenStart: {
+      en: 'Enter Fullscreen & Start Exam',
+      my: 'မျက်နှာပြင်အပြည့်ဖွင့်၍ စာမေးပွဲစတင်မည်',
+    },
   },
 
   room: {
@@ -230,6 +258,51 @@ export const PORTAL_STRINGS = {
     pendingReviewNote: {
       en: 'Will be graded by your teacher',
       my: 'ဆရာ/ဆရာမက စစ်ဆေးအမှတ်ပေးပါမည်',
+    },
+    // Phase 3 Exam Mode hardening
+    flagForReview: { en: 'Flag for Review', my: 'ပြန်စစ်ရန် မှတ်သားမည်' },
+    flagged: { en: 'Flagged', my: 'မှတ်သားထားပြီး' },
+    flaggedLabel: { en: 'Flagged', my: 'မှတ်သားထား' },
+    fullscreenOn: { en: 'Fullscreen', my: 'မျက်နှာပြင်အပြည့်' },
+    enterFullscreen: { en: 'Enter Fullscreen', my: 'မျက်နှာပြင်အပြည့် ဖွင့်မည်' },
+    returnToFullscreen: { en: 'Return to Fullscreen', my: 'မျက်နှာပြင်အပြည့်သို့ ပြန်သွားမည်' },
+    exitFullscreen: { en: 'Exit Fullscreen', my: 'မျက်နှာပြင်အပြည့်မှ ထွက်မည်' },
+    autosaveActive: { en: 'Autosaved', my: 'အလိုအလျောက်သိမ်းပြီး' },
+    copyBlockedToast: {
+      en: 'Copy/paste is disabled during this exam.',
+      my: 'ဤစာမေးပွဲအတွင်း ကူးယူ/ကူးထည့်ခြင်းကို ပိတ်ထားပါသည်။',
+    },
+    warningTitleTab: {
+      en: 'Tab Switch Detected',
+      my: 'စာမျက်နှာ/တက်ဘ် ပြောင်းသွားသည်ကို တွေ့ရှိပါသည်',
+    },
+    warningTitleFullscreen: {
+      en: 'Fullscreen Exited',
+      my: 'မျက်နှာပြင်အပြည့်မှ ထွက်သွားပါသည်',
+    },
+    warningBodyTab: (count: number, max: number): BilingualText => ({
+      en: `You left the exam window (${count} of ${max} warnings). This activity has been recorded for your teacher.`,
+      my: `သင်စာမေးပွဲဝင်းဒိုးမှ ထွက်သွားပါသည် (သတိပေးချက် ${count} / ${max})။ ဤလုပ်ဆောင်ချက်ကို ဆရာ/ဆရာမထံ မှတ်တမ်းတင်ထားပါသည်။`,
+    }),
+    warningBodyFullscreen: {
+      en: 'Please return to fullscreen mode to continue your exam. This exit has been logged.',
+      my: 'စာမေးပွဲကို ဆက်လက်ဖြေဆိုရန် မျက်နှာပြင်အပြည့် (Fullscreen) သို့ ပြန်ဝင်ပေးပါ။ ဤထွက်ခွာမှုကို မှတ်တမ်းတင်ထားပါသည်။',
+    },
+    warningExceeded: {
+      en: 'Maximum tab switch limit reached. Your exam will now be submitted automatically.',
+      my: 'တက်ဘ်ပြောင်းခွင့် အများဆုံးအကြိမ်ရေ ပြည့်သွားပါပြီ။ သင့်စာမေးပွဲကို အလိုအလျောက် တင်သွင်းပါမည်။',
+    },
+    dismissWarning: { en: 'I Understand, Continue', my: 'နားလည်ပါပြီ၊ ဆက်ဖြေမည်' },
+    keyboardHint: {
+      en: 'Tip: Use ← / → arrow keys or Alt+N / Alt+P to move between questions.',
+      my: 'အကြံပြုချက် - မေးခွန်းများအကြား ပြောင်းရန် ← / → သို့မဟုတ် Alt+N / Alt+P ကို သုံးနိုင်ပါသည်။',
+    },
+    summaryAnswered: { en: 'Answered', my: 'ဖြေပြီး' },
+    summaryUnanswered: { en: 'Unanswered', my: 'မဖြေရသေး' },
+    summaryFlagged: { en: 'Flagged', my: 'မှတ်သားထား' },
+    reviewFlaggedHint: {
+      en: 'You can return to review flagged items before submitting.',
+      my: 'တင်သွင်းမီ မှတ်သားထားသော မေးခွန်းများကို ပြန်လည်စစ်ဆေးနိုင်ပါသည်။',
     },
   },
 

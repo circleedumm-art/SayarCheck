@@ -2,9 +2,19 @@
 
 @theme {
   --font-sans: "Plus Jakarta Sans", "DM Sans", "Noto Sans Myanmar", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --color-brand-cream: #F3EFE6;
+  --color-brand-cream: #F5F1E8;
+  --color-brand-sand: #DACCB6;
+  --color-brand-ink: #1E2028;
+  --color-brand-muted: #575B66;
+  --color-brand-espresso: #3B1D26;
   --color-brand-burgundy: #6E2430;
   --color-brand-crimson: #A8323E;
+  --color-mode-quiz: #C86D2D;
+  --color-mode-quiz-soft: #F6E6D4;
+  --color-mode-assessment: #2D6A6E;
+  --color-mode-assessment-soft: #DCECEF;
+  --color-mode-exam: #261C21;
+  --color-mode-exam-accent: #6E2430;
 }
 
 @layer base {
@@ -12,11 +22,19 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    color: #1E2028;
+    background-color: #F5F1E8;
   }
 
   body {
-    background-color: #f8fafc;
-    color: #0f172a;
+    min-height: 100vh;
+    background-color: #F5F1E8;
+    background-image:
+      radial-gradient(62% 52% at 10% 8%, rgba(168, 50, 62, 0.08) 0%, rgba(245, 241, 232, 0) 68%),
+      radial-gradient(54% 48% at 90% 12%, rgba(218, 204, 182, 0.28) 0%, rgba(245, 241, 232, 0) 66%),
+      radial-gradient(58% 52% at 50% 96%, rgba(36, 41, 51, 0.06) 0%, rgba(245, 241, 232, 0) 68%);
+    background-attachment: fixed;
+    color: #1E2028;
   }
 
   button,
@@ -32,17 +50,133 @@
   /* Generous line-height for Burmese stacked diacritics & vowels */
   :lang(my) {
     font-family: "Noto Sans Myanmar", "Plus Jakarta Sans", "DM Sans", sans-serif;
-    line-height: 1.75;
+    line-height: 1.78;
   }
 }
 
 .font-my {
   font-family: "Noto Sans Myanmar", "Plus Jakarta Sans", "DM Sans", sans-serif;
-  line-height: 1.75;
+  line-height: 1.78;
 }
 
+/* Signature logo-driven backgrounds & ambient canvases */
 .bg-brand-gradient {
-  background-image: linear-gradient(135deg, #6E2430 0%, #A8323E 100%);
+  background-image: linear-gradient(135deg, #3B1D26 0%, #6E2430 52%, #A8323E 100%);
+}
+
+.bg-brand-canvas {
+  background-color: #F5F1E8;
+  background-image:
+    radial-gradient(62% 52% at 10% 8%, rgba(168, 50, 62, 0.08) 0%, rgba(245, 241, 232, 0) 68%),
+    radial-gradient(54% 48% at 90% 12%, rgba(218, 204, 182, 0.28) 0%, rgba(245, 241, 232, 0) 66%),
+    radial-gradient(58% 52% at 50% 96%, rgba(36, 41, 51, 0.06) 0%, rgba(245, 241, 232, 0) 68%);
+  background-attachment: fixed;
+}
+
+.bg-quiz-canvas {
+  background-color: #F5F1E8;
+  background-image:
+    radial-gradient(55% 48% at 8% 10%, rgba(200, 109, 45, 0.14) 0%, rgba(245, 241, 232, 0) 68%),
+    radial-gradient(50% 44% at 92% 16%, rgba(246, 230, 212, 0.72) 0%, rgba(245, 241, 232, 0) 65%),
+    radial-gradient(58% 52% at 52% 96%, rgba(168, 50, 62, 0.07) 0%, rgba(245, 241, 232, 0) 70%);
+  background-attachment: fixed;
+}
+
+.bg-assessment-canvas {
+  background-color: #F5F1E8;
+  background-image:
+    radial-gradient(58% 50% at 10% 8%, rgba(45, 106, 110, 0.11) 0%, rgba(245, 241, 232, 0) 68%),
+    radial-gradient(50% 46% at 92% 14%, rgba(220, 236, 239, 0.55) 0%, rgba(245, 241, 232, 0) 66%),
+    radial-gradient(58% 52% at 50% 96%, rgba(36, 41, 51, 0.05) 0%, rgba(245, 241, 232, 0) 68%);
+  background-attachment: fixed;
+}
+
+.bg-exam-canvas {
+  background-color: #EFECE5;
+  background-image:
+    radial-gradient(58% 48% at 12% 6%, rgba(38, 28, 33, 0.06) 0%, rgba(239, 236, 229, 0) 66%),
+    radial-gradient(50% 44% at 88% 12%, rgba(110, 36, 48, 0.06) 0%, rgba(239, 236, 229, 0) 66%),
+    radial-gradient(60% 50% at 50% 96%, rgba(36, 41, 51, 0.05) 0%, rgba(239, 236, 229, 0) 68%);
+  background-attachment: fixed;
+}
+
+/* Reusable Glassmorphism Utilities */
+.glass-card {
+  background: rgba(255, 252, 246, 0.72);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 8px 32px rgba(30, 32, 40, 0.06);
+}
+
+.glass-card-exam {
+  background: rgba(255, 253, 249, 0.90);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(38, 28, 33, 0.14);
+  box-shadow: 0 6px 24px rgba(30, 32, 40, 0.05);
+}
+
+.glass-header {
+  background: rgba(245, 241, 232, 0.80);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid rgba(30, 32, 40, 0.08);
+}
+
+.glass-header-exam {
+  background: rgba(250, 247, 242, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(38, 28, 33, 0.14);
+}
+
+.glass-pill {
+  background: rgba(255, 252, 246, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.70);
+  box-shadow: 0 2px 10px rgba(30, 32, 40, 0.04);
+}
+
+.btn-brand {
+  background-image: linear-gradient(135deg, #3B1D26 0%, #6E2430 52%, #A8323E 100%);
+  color: #FFFFFF;
+  box-shadow: 0 6px 20px -4px rgba(110, 36, 48, 0.38);
+}
+
+.btn-brand:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 26px -4px rgba(110, 36, 48, 0.46);
+  filter: brightness(1.04);
+}
+
+.btn-brand:active:not(:disabled) {
+  transform: translateY(0px);
+}
+
+.input-glass {
+  background: rgba(255, 253, 249, 0.84);
+  border: 1px solid rgba(30, 32, 40, 0.14);
+  color: #1E2028;
+}
+
+.input-glass::placeholder {
+  color: #848894;
+}
+
+.input-glass:focus {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: #6E2430;
+  outline: none;
+  box-shadow: 0 0 0 4px rgba(110, 36, 48, 0.11);
+}
+
+.text-brand-gradient {
+  background-image: linear-gradient(135deg, #3B1D26 0%, #6E2430 48%, #A8323E 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 /* Smooth entrance animations */
@@ -77,6 +211,15 @@
   }
 }
 
+@keyframes pulseCrimson {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(168, 50, 62, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(168, 50, 62, 0);
+  }
+}
+
 .animate-fade-in-up {
   animation: fadeInUp 0.35s ease-out both;
 }
@@ -87,6 +230,10 @@
 
 .animate-float-slow {
   animation: floatSlow 4s ease-in-out infinite;
+}
+
+.animate-pulse-crimson {
+  animation: pulseCrimson 1.6s ease-in-out infinite;
 }
 
 /* Custom subtle scrollbars */
@@ -100,10 +247,66 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: rgba(87, 91, 102, 0.28);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: rgba(110, 36, 48, 0.45);
+}
+
+/* Print / Export Report styling */
+@media print {
+  body {
+    background: #FFFFFF !important;
+    background-image: none !important;
+    color: #1E2028 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-reset-drawer {
+    position: static !important;
+    inset: auto !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    display: block !important;
+    padding: 0 !important;
+  }
+
+  .print-report-sheet {
+    position: static !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #FFFFFF !important;
+  }
+
+  .print-report-body {
+    overflow: visible !important;
+    max-height: none !important;
+    padding: 0 !important;
+  }
+
+  .glass-card,
+  .glass-card-exam,
+  .glass-pill {
+    background: #FFFFFF !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+    border-color: #E2DDD3 !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+}
+
+.print-only {
+  display: none;
 }
