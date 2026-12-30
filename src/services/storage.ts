@@ -1,0 +1,275 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  setDoc,
+  where,
+} from 'firebase/firestore';
+import { db, isFirebaseConfigured } from '../lib/firebase';
+import {
+  createSeedSubmissions,
+  createSeedTests,
+  DEMO_OWNER_ID,
+} from '../data/seedData';
+import type { Submission, Test } from '../types/sayarcheck';
+
+const TESTS_KEY = 'sayarcheck_demo_tests_v1';
+const SUBMISSIONS_KEY = 'sayarcheck_demo_submissions_v1';
+const SEEDED_KEY = 'sayarcheck_demo_seeded_v1';
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson<T>(key: string, value: T): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (err) {
+    console.warn('localStorage write failed:', err);
+  }
+}
+
+export function ensureDemoSeeded(): void {
+  if (typeof window === 'undefined') return;
+  const alreadySeeded = localStorage.getItem(SEEDED_KEY) === 'true';
+  const existingTests = readJson<Test[]>(TESTS_KEY, []);
+  if (!alreadySeeded || existingTests.length === 0) {
+    const tests = createSeedTests(DEMO_OWNER_ID);
+    const submissions = createSeedSubmissions(tests, DEMO_OWNER_ID);
+    writeJson(TESTS_KEY, tests);
+    writeJson(SUBMISSIONS_KEY, submissions);
+    localStorage.setItem(SEEDED_KEY, 'true');
+    return;
+  }
+
+  // Backfill Burmese translations on untouched starter tests for returning demo sessions
+  const seedTests = createSeedTests(DEMO_OWNER_ID);
+  let changed = false;
+  const upgraded = existingTests.map((t) => {
+    const seed = seedTests.find((s) => s.id === t.id);
+    if (seed && seed.titleMy && !t.titleMy) {
+      changed = true;
+      return {
+        ...t,
+        titleMy: seed.titleMy,
+        descriptionMy: seed.descriptionMy,
+        sections: t.sections.map((sec) => {
+          const seedSec = seed.sections.find((ss) => ss.id === sec.id);
+          if (!seedSec) return sec;
+          return {
+            ...sec,
+            titleMy: sec.titleMy ?? seedSec.titleMy,
+            passageMy: sec.passageMy ?? seedSec.passageMy,
+            questions: sec.questions.map((q) => {
+              const seedQ = seedSec.questions.find((sq) => sq.id === q.id);
+              if (!seedQ) return q;
+              return {
+                ...q,
+                promptMy: q.promptMy ?? seedQ.promptMy,
+                placeholderMy: q.placeholderMy ?? seedQ.placeholderMy,
+                options: q.options?.map((opt) => {
+                  const seedOpt = seedQ.options?.find((so) => so.id === opt.id);
+                  return seedOpt ? { ...opt, textMy: opt.textMy ?? seedOpt.textMy } : opt;
+                }),
+              };
+            }),
+          };
+        }),
+      };
+    }
+    return t;
+  });
+  if (changed) {
+    writeJson(TESTS_KEY, upgraded);
+  }
+}
+
+export function resetDemoData(): void {
+  const tests = createSeedTests(DEMO_OWNER_ID);
+  const submissions = createSeedSubmissions(tests, DEMO_OWNER_ID);
+  writeJson(TESTS_KEY, tests);
+  writeJson(SUBMISSIONS_KEY, submissions);
+  localStorage.setItem(SEEDED_KEY, 'true');
+}
+
+function shouldUseFirestore(useDemo: boolean): boolean {
+  return isFirebaseConfigured && Boolean(db) && !useDemo;
+}
+
+export async function listTests(ownerId: string, useDemo: boolean): Promise<Test[]> {
+  if (shouldUseFirestore(useDemo) && db) {
+    const q = query(collection(db, 'tests'), where('ownerId', '==', ownerId));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as Test)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+  ensureDemoSeeded();
+  const tests = readJson<Test[]>(TESTS_KEY, []);
+  return tests
+    .filter((t) => !ownerId || t.ownerId === ownerId || ownerId === DEMO_OWNER_ID)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function getTestById(testId: string, useDemo: boolean): Promise<Test | null> {
+  if (shouldUseFirestore(useDemo) && db) {
+    const snap = await getDoc(doc(db, 'tests', testId));
+    return snap.exists() ? (snap.data() as Test) : null;
+  }
+  ensureDemoSeeded();
+  const tests = readJson<Test[]>(TESTS_KEY, []);
+  return tests.find((t) => t.id === testId) ?? null;
+}
+
+export async function getTestByShareCode(shareCode: string, useDemo: boolean): Promise<Test | null> {
+  const normalized = shareCode.trim().toUpperCase();
+  if (!normalized) return null;
+
+  if (shouldUseFirestore(useDemo) && db) {
+    const q = query(
+      collection(db, 'tests'),
+      where('shareCode', '==', normalized),
+      limit(1)
+    );
+    const snap = await getDocs(q);
+    if (!snap.empty) {
+      return snap.docs[0].data() as Test;
+    }
+  }
+
+  ensureDemoSeeded();
+  const tests = readJson<Test[]>(TESTS_KEY, []);
+  return tests.find((t) => t.shareCode.toUpperCase() === normalized) ?? null;
+}
+
+export async function saveTest(test: Test, useDemo: boolean): Promise<Test> {
+  const updated: Test = {
+    ...test,
+    shareCode: test.shareCode.trim().toUpperCase(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (shouldUseFirestore(useDemo) && db) {
+    await setDoc(doc(db, 'tests', updated.id), updated);
+    return updated;
+  }
+
+  ensureDemoSeeded();
+  const tests = readJson<Test[]>(TESTS_KEY, []);
+  const idx = tests.findIndex((t) => t.id === updated.id);
+  if (idx >= 0) {
+    tests[idx] = updated;
+  } else {
+    tests.unshift(updated);
+  }
+  writeJson(TESTS_KEY, tests);
+  return updated;
+}
+
+export async function deleteTest(testId: string, useDemo: boolean): Promise<void> {
+  if (shouldUseFirestore(useDemo) && db) {
+    await deleteDoc(doc(db, 'tests', testId));
+    return;
+  }
+  ensureDemoSeeded();
+  const tests = readJson<Test[]>(TESTS_KEY, []).filter((t) => t.id !== testId);
+  const submissions = readJson<Submission[]>(SUBMISSIONS_KEY, []).filter(
+    (s) => s.testId !== testId
+  );
+  writeJson(TESTS_KEY, tests);
+  writeJson(SUBMISSIONS_KEY, submissions);
+}
+
+export async function listSubmissionsForOwner(
+  ownerId: string,
+  useDemo: boolean
+): Promise<Submission[]> {
+  if (shouldUseFirestore(useDemo) && db) {
+    const q = query(collection(db, 'submissions'), where('ownerId', '==', ownerId));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as Submission)
+      .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+  }
+  ensureDemoSeeded();
+  const submissions = readJson<Submission[]>(SUBMISSIONS_KEY, []);
+  return submissions
+    .filter((s) => !ownerId || s.ownerId === ownerId || ownerId === DEMO_OWNER_ID)
+    .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+}
+
+export async function listSubmissionsForTest(
+  testId: string,
+  useDemo: boolean
+): Promise<Submission[]> {
+  if (shouldUseFirestore(useDemo) && db) {
+    const q = query(collection(db, 'submissions'), where('testId', '==', testId));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as Submission)
+      .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+  }
+  ensureDemoSeeded();
+  const submissions = readJson<Submission[]>(SUBMISSIONS_KEY, []);
+  return submissions
+    .filter((s) => s.testId === testId)
+    .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+}
+
+export async function saveSubmission(
+  submission: Submission,
+  useDemo: boolean
+): Promise<Submission> {
+  if (shouldUseFirestore(useDemo) && db) {
+    await setDoc(doc(db, 'submissions', submission.id), submission);
+    return submission;
+  }
+  ensureDemoSeeded();
+  const submissions = readJson<Submission[]>(SUBMISSIONS_KEY, []);
+  const idx = submissions.findIndex((s) => s.id === submission.id);
+  if (idx >= 0) {
+    submissions[idx] = submission;
+  } else {
+    submissions.unshift(submission);
+  }
+  writeJson(SUBMISSIONS_KEY, submissions);
+  return submission;
+}
+
+export function getStudentDraftKey(shareCode: string): string {
+  return `sayarcheck_draft_${shareCode.trim().toUpperCase()}`;
+}
+
+export interface StudentDraft {
+  studentName: string;
+  studentRef?: string;
+  answers: Record<string, string | string[]>;
+  startedAt: string;
+  savedAt: string;
+}
+
+export function loadStudentDraft(shareCode: string): StudentDraft | null {
+  return readJson<StudentDraft | null>(getStudentDraftKey(shareCode), null);
+}
+
+export function saveStudentDraft(shareCode: string, draft: StudentDraft): void {
+  writeJson(getStudentDraftKey(shareCode), draft);
+}
+
+export function clearStudentDraft(shareCode: string): void {
+  try {
+    localStorage.removeItem(getStudentDraftKey(shareCode));
+  } catch {
+    // ignore
+  }
+}

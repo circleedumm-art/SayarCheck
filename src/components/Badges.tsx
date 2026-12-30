@@ -1,0 +1,130 @@
+import { Sparkles, ClipboardCheck, ShieldCheck } from 'lucide-react';
+import {
+  MODE_LABELS,
+  SKILL_LABELS,
+  type SkillTag,
+  type SubmissionStatus,
+  type TestMode,
+  type TestStatus,
+} from '../types/sayarcheck';
+import {
+  PORTAL_STRINGS,
+  pickText,
+  type PortalLocale,
+} from '../i18n/portalStrings';
+
+export function ModeBadge({
+  mode,
+  compact = false,
+  locale,
+}: {
+  mode: TestMode;
+  compact?: boolean;
+  locale?: PortalLocale;
+}) {
+  const styles: Record<TestMode, string> = {
+    quiz: 'bg-amber-50 text-amber-800 border-amber-200',
+    assessment: 'bg-teal-50 text-teal-800 border-teal-200',
+    exam: 'bg-slate-900 text-white border-slate-900',
+  };
+
+  const Icon =
+    mode === 'quiz' ? Sparkles : mode === 'assessment' ? ClipboardCheck : ShieldCheck;
+
+  const label = locale
+    ? pickText(PORTAL_STRINGS.modes[mode], locale)
+    : MODE_LABELS[mode];
+
+  return (
+    <span
+      lang={locale === 'my' ? 'my' : 'en'}
+      className={`inline-flex items-center gap-1.5 rounded-full border font-semibold ${
+        compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-0.5 text-xs'
+      } ${locale === 'my' ? 'leading-[1.6]' : ''} ${styles[mode]}`}
+    >
+      <Icon className="h-3 w-3 shrink-0" />
+      <span>{label}</span>
+    </span>
+  );
+}
+
+export function TestStatusBadge({ status }: { status: TestStatus }) {
+  const styles: Record<TestStatus, string> = {
+    draft: 'bg-slate-100 text-slate-600 border-slate-200',
+    published: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    closed: 'bg-rose-50 text-rose-700 border-rose-200',
+  };
+  const labels: Record<TestStatus, string> = {
+    draft: 'Draft',
+    published: 'Published',
+    closed: 'Closed',
+  };
+  const dots: Record<TestStatus, string> = {
+    draft: 'bg-slate-400',
+    published: 'bg-emerald-500',
+    closed: 'bg-rose-500',
+  };
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${styles[status]}`}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${dots[status]}`} />
+      {labels[status]}
+    </span>
+  );
+}
+
+export function SubmissionStatusBadge({ status }: { status: SubmissionStatus }) {
+  const styles: Record<SubmissionStatus, string> = {
+    auto_graded: 'bg-sky-50 text-sky-700 border-sky-200',
+    pending_review: 'bg-amber-50 text-amber-800 border-amber-200',
+    graded: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  };
+  const labels: Record<SubmissionStatus, string> = {
+    auto_graded: 'Auto-graded',
+    pending_review: 'Needs Review',
+    graded: 'Graded',
+  };
+  return (
+    <span
+      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${styles[status]}`}
+    >
+      {labels[status]}
+    </span>
+  );
+}
+
+export function SkillBadge({
+  skill,
+  locale,
+}: {
+  skill: SkillTag;
+  locale?: PortalLocale;
+}) {
+  const styles: Record<SkillTag, string> = {
+    reading: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    listening: 'bg-cyan-50 text-cyan-700 border-cyan-200',
+    grammar: 'bg-violet-50 text-violet-700 border-violet-200',
+    vocabulary: 'bg-amber-50 text-amber-700 border-amber-200',
+    speaking: 'bg-pink-50 text-pink-700 border-pink-200',
+    writing: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  };
+  const label = locale
+    ? locale === 'both'
+      ? `${SKILL_LABELS[skill]} · ${PORTAL_STRINGS.skills[skill].my}`
+      : pickText(PORTAL_STRINGS.skills[skill], locale)
+    : SKILL_LABELS[skill];
+
+  return (
+    <span
+      lang={locale === 'my' ? 'my' : 'en'}
+      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+        locale === 'my' || locale === 'both'
+          ? 'tracking-normal leading-[1.6]'
+          : 'uppercase tracking-wide'
+      } ${styles[skill]}`}
+    >
+      {label}
+    </span>
+  );
+}
