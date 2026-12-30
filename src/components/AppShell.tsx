@@ -10,6 +10,7 @@ import {
   Sun,
   Moon,
   Eye,
+  Monitor,
 } from 'lucide-react';
 import { Logo } from './Logo';
 import { useAuth } from '../context/AuthContext';
@@ -21,7 +22,7 @@ interface AppShellProps {
 
 export function AppShell({ children }: AppShellProps) {
   const { user, signOut } = useAuth();
-  const { theme, isDark, setTheme } = useTheme();
+  const { theme, colorMode, isDark, toggleColorMode } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -31,16 +32,13 @@ export function AppShell({ children }: AppShellProps) {
   };
 
   const handleQuickMoodToggle = () => {
-    if (isDark) {
-      const next = theme === 'midnight-ink' ? 'matcha-slate' : 'crimson-cream';
-      setTheme(next);
-    } else {
-      const next = theme === 'matcha-slate' ? 'midnight-ink' : 'espresso-night';
-      setTheme(next);
-    }
+    toggleColorMode();
   };
 
   const activeThemeName = THEMES.find((t) => t.id === theme)?.name ?? 'Theme';
+  const modeLabel =
+    colorMode === 'system' ? 'System' : isDark ? 'Dark' : 'Light';
+  const nextModeLabel = isDark ? 'Light' : 'Dark';
 
   const navItems = [
     { to: '/dashboard', label: 'Dashboard', shortLabel: 'Dashboard', icon: LayoutDashboard },
@@ -114,8 +112,9 @@ export function AppShell({ children }: AppShellProps) {
               type="button"
               onClick={handleQuickMoodToggle}
               className="glass-pill spring-press inline-flex h-8.5 w-8.5 items-center justify-center rounded-full sc-muted hover:text-[var(--sc-primary)] cursor-pointer"
-              title={`Switch theme (Current: ${activeThemeName})`}
-              aria-label={`Switch light/dark theme (Current: ${activeThemeName})`}
+              title={`Switch to ${nextModeLabel} mode · ${activeThemeName} (${modeLabel})`}
+              aria-label={`Switch to ${nextModeLabel} mode. Current: ${activeThemeName}, ${modeLabel} appearance.`}
+              aria-pressed={isDark}
             >
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -186,6 +185,23 @@ export function AppShell({ children }: AppShellProps) {
               </Link>
             );
           })}
+
+          <button
+            type="button"
+            onClick={handleQuickMoodToggle}
+            title={`Switch to ${nextModeLabel} mode`}
+            aria-label={`Switch to ${nextModeLabel} mode. Current: ${modeLabel} appearance.`}
+            aria-pressed={isDark}
+            className="island-pill-spring inline-flex items-center justify-center rounded-full p-2.5 text-[var(--sc-island-muted)] hover:text-[var(--sc-island-ink)] hover:bg-white/10 active:scale-[0.94]"
+          >
+            {isDark ? (
+              <Sun className="h-4.5 w-4.5 shrink-0" />
+            ) : colorMode === 'system' ? (
+              <Monitor className="h-4.5 w-4.5 shrink-0" />
+            ) : (
+              <Moon className="h-4.5 w-4.5 shrink-0" />
+            )}
+          </button>
 
           <span
             className="mx-0.5 h-5 w-px bg-white/15 shrink-0"

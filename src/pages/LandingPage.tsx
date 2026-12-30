@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { KanoteCorner, LotusMandala, WovenBorder } from '../components/BurmeseMotifs';
 import { useAuth } from '../context/AuthContext';
 import {
   PORTAL_STRINGS,
@@ -85,8 +86,17 @@ export function LandingPage() {
             }}
           />
 
-          <div className="mx-auto max-w-6xl px-4 pt-16 pb-14 sm:px-6 sm:pt-24 sm:pb-20 lg:px-8">
-            <div className="mx-auto max-w-3xl text-center animate-fade-in-up">
+          <div className="mx-auto max-w-6xl px-4 pt-10 pb-14 sm:px-6 sm:pt-14 sm:pb-20 lg:px-8">
+            <div className="glass-card relative overflow-hidden rounded-[2rem] px-5 py-10 sm:px-10 sm:py-14">
+              {/* Subtle Myanmar cultural watermark motifs */}
+              <LotusMandala className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 text-[var(--sc-primary)] opacity-[0.07] sm:h-80 sm:w-80" />
+              <LotusMandala className="pointer-events-none absolute -bottom-24 -left-20 h-56 w-56 text-[var(--sc-complement)] opacity-[0.06] sm:h-72 sm:w-72" />
+              <KanoteCorner className="pointer-events-none absolute left-3 top-3 h-16 w-16 text-[var(--sc-primary)] opacity-[0.16] sm:h-24 sm:w-24" />
+              <KanoteCorner className="pointer-events-none absolute right-3 top-3 h-16 w-16 -scale-x-100 text-[var(--sc-primary)] opacity-[0.16] sm:h-24 sm:w-24" />
+              <KanoteCorner className="pointer-events-none absolute bottom-3 left-3 h-16 w-16 -scale-y-100 text-[var(--sc-primary)] opacity-[0.16] sm:h-24 sm:w-24" />
+              <KanoteCorner className="pointer-events-none absolute bottom-3 right-3 h-16 w-16 -scale-100 text-[var(--sc-primary)] opacity-[0.16] sm:h-24 sm:w-24" />
+
+            <div className="relative mx-auto max-w-3xl text-center animate-fade-in-up">
               <div className="glass-pill inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold text-[#6E2430] mb-6 border-[#6E2430]/20">
                 <Zap className="h-3.5 w-3.5 text-[#A8323E]" />
                 Zero student accounts required
@@ -164,6 +174,8 @@ export function LandingPage() {
                   </Link>
                 </span>
               </div>
+            </div>
+            <WovenBorder className="pointer-events-none relative mx-auto mt-9 h-4 w-full max-w-xl text-[var(--sc-primary)] opacity-20" />
             </div>
 
             {/* Inline Quick Code Modal */}
@@ -256,8 +268,8 @@ export function LandingPage() {
             )}
 
             {/* Three Adaptive Mode Showcase */}
-            <div className="mt-16 grid gap-5 md:grid-cols-3">
-              <div className="glass-card group rounded-3xl p-6 hover:-translate-y-1 hover:shadow-xl">
+            <div className="mt-12 grid gap-5 md:grid-cols-3">
+              <div className="glass-card spring-card animate-stagger-in group rounded-3xl p-6 hover:-translate-y-1 hover:shadow-xl" style={{ ['--stagger' as string]: 0 }}>
                 <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#F6E6D4] text-[#C86D2D] ring-1 ring-[#C86D2D]/20">
                   <Sparkles className="h-5.5 w-5.5" />
                 </div>
@@ -279,7 +291,7 @@ export function LandingPage() {
                 </Link>
               </div>
 
-              <div className="glass-card group rounded-3xl p-6 hover:-translate-y-1 hover:shadow-xl">
+              <div className="glass-card spring-card animate-stagger-in group rounded-3xl p-6 hover:-translate-y-1 hover:shadow-xl" style={{ ['--stagger' as string]: 1 }}>
                 <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#DCECEF] text-[#2D6A6E] ring-1 ring-[#2D6A6E]/20">
                   <ClipboardCheck className="h-5.5 w-5.5" />
                 </div>
@@ -301,7 +313,7 @@ export function LandingPage() {
                 </Link>
               </div>
 
-              <div className="glass-card-exam group rounded-3xl p-6 hover:-translate-y-1 hover:shadow-xl">
+              <div className="glass-card-exam spring-card animate-stagger-in group rounded-3xl p-6 hover:-translate-y-1 hover:shadow-xl" style={{ ['--stagger' as string]: 2 }}>
                 <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#261C21] text-[#F5F1E8] ring-1 ring-[#6E2430]/50">
                   <ShieldCheck className="h-5.5 w-5.5" />
                 </div>

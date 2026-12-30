@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -9,6 +17,7 @@ import {
   CheckCircle2,
   Clock,
   Eye,
+  Flame,
   Keyboard,
   Loader2,
   Lock,
@@ -26,10 +35,14 @@ import {
 import { Logo } from '../components/Logo';
 import { ModeBadge, SkillBadge } from '../components/Badges';
 import { ConfettiBurst } from '../components/ConfettiBurst';
+import { CountUp } from '../components/CountUp';
+import { KanoteCorner, LotusMandala, WovenBorder } from '../components/BurmeseMotifs';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { AudioPlayer } from '../components/AudioPlayer';
 import { StudentQuestionCard } from '../components/StudentQuestionCard';
 import { useExamProctor } from '../hooks/useExamProctor';
+import { useTheme } from '../context/ThemeContext';
+import { toMyanmarDigits } from '../utils/myanmarDigits';
 import {
   clearStudentDraft,
   getTestByShareCode,
@@ -64,6 +77,7 @@ import {
   getCorrectAnswerDisplay,
   gradeQuestion,
   gradeSubmission,
+  isManualReviewQuestion,
   isQuestionAnswered,
   shuffleArraySeeded,
 } from '../utils/grading';
@@ -71,6 +85,7 @@ import {
 type Stage = 'loading' | 'not_found' | 'closed' | 'join' | 'taking' | 'complete';
 
 export function StudentPortalPage() {
+  const { myanmarNumerals } = useTheme();
   const { shareCode } = useParams<{ shareCode: string }>();
   const [searchParams] = useSearchParams();
   const isPreview = searchParams.get('preview') === '1';
@@ -110,6 +125,7 @@ export function StudentPortalPage() {
   };
 
   const isMyUI = locale === 'my';
+  const showMyDigits = myanmarNumerals && locale !== 'en';
   const isQuiz = test?.mode === 'quiz';
   const isExam = test?.mode === 'exam';
 
@@ -237,6 +253,24 @@ export function StudentPortalPage() {
     allQuestions.length > 0
       ? Math.round((answeredCount / allQuestions.length) * 100)
       : 0;
+
+  // Best run of consecutive correct answers in Quiz instant-feedback mode
+  const quizStreak = useMemo(() => {
+    if (!isQuiz) return 0;
+    let best = 0;
+    let current = 0;
+    for (const q of allQuestions) {
+      if (isManualReviewQuestion(q.type) || !checkedMap[q.id]) continue;
+      const res = gradeQuestion(q, answers[q.id]);
+      if (res.isCorrect) {
+        current += 1;
+        best = Math.max(best, current);
+      } else {
+        current = 0;
+      }
+    }
+    return best;
+  }, [allQuestions, answers, checkedMap, isQuiz]);
 
   // Save draft on answer or flag change
   useEffect(() => {
@@ -575,7 +609,7 @@ export function StudentPortalPage() {
   // JOIN SCREEN
   if (stage === 'join') {
     return (
-      <div className={`min-h-screen ${pageBg} flex flex-col`}>
+      <div className={`min-h-screen ${pageBg} flex flex-col ${isExam ? 'exam-calm' : ''}`}>
         {isPreview && (
           <div
             lang={isMyUI ? 'my' : 'en'}
@@ -823,7 +857,7 @@ export function StudentPortalPage() {
         : PORTAL_STRINGS.complete.quizLow;
 
     return (
-      <div className={`min-h-screen ${pageBg} py-8 px-4`}>
+      <div className={`min-h-screen ${pageBg} py-8 px-4 ${isExam ? 'exam-calm' : ''}`}>
         <ConfettiBurst active={Boolean(isQuiz) && !hasPendingReview} />
 
         <div className="mx-auto max-w-2xl space-y-6 animate-fade-in-up">
@@ -838,10 +872,22 @@ export function StudentPortalPage() {
           </div>
 
           <div
-            className={`p-7 sm:p-9 text-center ${
+            className={`relative overflow-hidden p-7 sm:p-9 text-center ${
               isExam ? 'glass-card-exam rounded-3xl' : 'glass-card rounded-3xl'
             }`}
           >
+            {/* Certificate-style Myanmar cultural watermark header */}
+            {!isExam && (
+              <>
+                <LotusMandala className="pointer-events-none absolute -right-14 -top-14 h-52 w-52 text-[var(--sc-primary)] opacity-[0.07]" />
+                <LotusMandala className="pointer-events-none absolute -bottom-16 -left-16 h-48 w-48 text-[var(--sc-complement)] opacity-[0.06]" />
+                <KanoteCorner className="pointer-events-none absolute left-2.5 top-2.5 h-14 w-14 text-[var(--sc-primary)] opacity-[0.16]" />
+                <KanoteCorner className="pointer-events-none absolute right-2.5 top-2.5 h-14 w-14 -scale-x-100 text-[var(--sc-primary)] opacity-[0.16]" />
+                <KanoteCorner className="pointer-events-none absolute bottom-2.5 left-2.5 h-14 w-14 -scale-y-100 text-[var(--sc-primary)] opacity-[0.16]" />
+                <KanoteCorner className="pointer-events-none absolute bottom-2.5 right-2.5 h-14 w-14 -scale-100 text-[var(--sc-primary)] opacity-[0.16]" />
+              </>
+            )}
+            <div className="relative">
             <div
               className={`mx-auto flex h-16 w-16 items-center justify-center rounded-2xl ${
                 isQuiz
@@ -874,6 +920,28 @@ export function StudentPortalPage() {
                 ? pickText(quizMessage, locale)
                 : pickText(PORTAL_STRINGS.complete.allDoneTitle, locale)}
             </h1>
+
+            {!hasPendingReview && !isExam && (
+              <p className="mt-2 inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-full border border-[var(--sc-primary)]/15 bg-[var(--sc-surface-tint)] px-3.5 py-1 text-xs font-semibold text-[var(--sc-primary)]">
+                <span lang="my" className="font-my">
+                  {submission.percentage >= 80
+                    ? 'အရမ်းတော်တယ်!'
+                    : submission.percentage >= 50
+                    ? 'ကောင်းမွန်ပါတယ်!'
+                    : 'ဆက်ကြိုးစားပါ!'}
+                </span>
+                <span>
+                  {submission.percentage >= 80
+                    ? 'Brilliant work!'
+                    : submission.percentage >= 50
+                    ? 'Well done!'
+                    : 'Keep going!'}
+                </span>
+              </p>
+            )}
+            {!isExam && (
+              <WovenBorder className="pointer-events-none mx-auto mt-3 h-3 w-full max-w-xs text-[var(--sc-primary)] opacity-25" />
+            )}
 
             <p
               lang={isMyUI ? 'my' : 'en'}
@@ -918,8 +986,16 @@ export function StudentPortalPage() {
                     passed ? 'text-[#2D6A6E]' : 'text-[#1E2028]'
                   }`}
                 >
-                  {submission.percentage}%
+                  <CountUp value={submission.percentage} suffix="%" />
                 </span>
+                {showMyDigits && (
+                  <span
+                    lang="my"
+                    className="font-my mt-0.5 text-xs font-semibold text-[var(--sc-primary)]/80"
+                  >
+                    {toMyanmarDigits(submission.percentage)}%
+                  </span>
+                )}
                 <span
                   lang={isMyUI ? 'my' : 'en'}
                   className={`mt-0.5 text-xs font-medium text-[#575B66] ${
@@ -929,6 +1005,12 @@ export function StudentPortalPage() {
                   {submission.autoScore + submission.manualScore} /{' '}
                   {submission.totalPossibleScore}{' '}
                   {pickText(PORTAL_STRINGS.join.points, locale)}
+                  {showMyDigits && (
+                    <span lang="my" className="font-my ml-1 opacity-75">
+                      ({toMyanmarDigits(submission.autoScore + submission.manualScore)} /{' '}
+                      {toMyanmarDigits(submission.totalPossibleScore)})
+                    </span>
+                  )}
                 </span>
               </div>
             )}
@@ -943,7 +1025,7 @@ export function StudentPortalPage() {
                 >
                   {pickText(PORTAL_STRINGS.complete.skillBreakdown, locale)}
                 </p>
-                {activeSkills.map((sk) => {
+                {activeSkills.map((sk, skIdx) => {
                   const data = submission.skillBreakdown[sk];
                   const pct =
                     data.total > 0 ? Math.round((data.earned / data.total) * 100) : 0;
@@ -962,14 +1044,24 @@ export function StudentPortalPage() {
                         </span>
                         <span className="text-[#575B66]">
                           {data.earned}/{data.total} ({pct}%)
+                          {showMyDigits && (
+                            <span lang="my" className="font-my ml-1 opacity-75">
+                              ({toMyanmarDigits(data.earned)}/{toMyanmarDigits(data.total)})
+                            </span>
+                          )}
                         </span>
                       </div>
                       <div className="h-2 w-full rounded-full bg-[#1E2028]/8 overflow-hidden">
                         <div
-                          className={`h-full rounded-full ${
+                          className={`h-full rounded-full progress-elastic animate-bar-fill ${
                             isQuiz ? 'bg-[#C86D2D]' : 'bg-[#2D6A6E]'
                           }`}
-                          style={{ width: `${pct}%` }}
+                          style={
+                            {
+                              width: `${pct}%`,
+                              ['--bar-delay' as string]: skIdx,
+                            } as CSSProperties
+                          }
                         />
                       </div>
                     </div>
@@ -1011,6 +1103,7 @@ export function StudentPortalPage() {
               >
                 {pickText(PORTAL_STRINGS.complete.doneButton, locale)}
               </Link>
+            </div>
             </div>
           </div>
 
@@ -1109,8 +1202,8 @@ export function StudentPortalPage() {
   return (
     <div
       className={`min-h-screen ${pageBg} flex flex-col ${
-        isExam && test.settings.blockCopyPaste ? 'select-none' : ''
-      }`}
+        isExam ? 'exam-calm' : ''
+      } ${isExam && test.settings.blockCopyPaste ? 'select-none' : ''}`}
     >
       {isPreview && (
         <div
@@ -1243,13 +1336,32 @@ export function StudentPortalPage() {
         {/* Progress Bar */}
         <div className="h-1 w-full bg-[#1E2028]/8">
           <div
-            className={`h-full transition-all duration-300 ${
+            className={`h-full progress-elastic ${
               isQuiz ? 'bg-[#C86D2D]' : isExam ? 'bg-brand-gradient' : 'bg-[#2D6A6E]'
             }`}
             style={{ width: `${progressPercent}%` }}
           />
         </div>
       </header>
+
+      {/* Floating Quiz Streak Badge */}
+      {isQuiz && test.settings.showInstantFeedback && quizStreak >= 2 && (
+        <div
+          key={quizStreak}
+          className="fixed bottom-6 right-4 sm:right-6 z-40 pointer-events-none animate-streak-pop"
+          aria-live="polite"
+        >
+          <div className="inline-flex items-center gap-2 rounded-full border border-[#C86D2D]/35 bg-[#FFFCF6]/95 px-4 py-2 text-xs font-bold text-[#9A4E1A] shadow-xl backdrop-blur-md">
+            <Flame className="h-4 w-4 shrink-0 text-[#C86D2D]" />
+            <span>
+              {quizStreak} in a row!{' '}
+              <span lang="my" className="font-my font-semibold">
+                {toMyanmarDigits(quizStreak)} ဆက်တိုက် မှန်သည်!
+              </span>
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Subtle Copy Blocked Banner */}
       {copyBlockedNotice && (
@@ -1297,6 +1409,11 @@ export function StudentPortalPage() {
                       </span>
                       <span className="text-[#575B66]">
                         {skDone}/{skQs.length}
+                        {showMyDigits && (
+                          <span lang="my" className="font-my ml-1 opacity-75">
+                            ({toMyanmarDigits(skDone)}/{toMyanmarDigits(skQs.length)})
+                          </span>
+                        )}
                       </span>
                     </span>
                   );
@@ -1307,6 +1424,11 @@ export function StudentPortalPage() {
                 className={`text-xs font-bold text-[#2D6A6E] ${isMyUI ? 'font-my' : ''}`}
               >
                 {pickText(PORTAL_STRINGS.room.completePct(progressPercent), locale)}
+                {showMyDigits && (
+                  <span lang="my" className="font-my ml-1 opacity-75">
+                    ({toMyanmarDigits(progressPercent)}%)
+                  </span>
+                )}
               </span>
             </div>
           )}

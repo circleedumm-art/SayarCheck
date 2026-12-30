@@ -9,6 +9,7 @@ import {
   buildSayarLogExportPayload,
   generateSyncKey,
 } from '../src/services/sayarlogSync.ts';
+import { toMyanmarDigits } from '../src/utils/myanmarDigits.ts';
 import type { AnswerValue, Submission, Test } from '../src/types/sayarcheck.ts';
 
 const sampleTest: Test = {
@@ -278,4 +279,10 @@ assert.deepEqual(payload.results[0], {
 const noRefPayload = buildSayarLogExportPayload(sampleTest, [submission]);
 assert.equal(noRefPayload.results[0].studentRef, null);
 
-console.log('✅ All SayarCheck Phase 1 + Phase 2 + Phase 4 integration tests passed!');
+// 12. Phase 5 Myanmar numerals utility
+assert.equal(toMyanmarDigits(0), '၀');
+assert.equal(toMyanmarDigits(1234567890), '၁၂၃၄၅၆၇၈၉၀');
+assert.equal(toMyanmarDigits('Score 87% · 3/10'), 'Score ၈၇% · ၃/၁၀');
+assert.equal(toMyanmarDigits('No digits here'), 'No digits here');
+
+console.log('✅ All SayarCheck Phase 1 + Phase 2 + Phase 4 + Phase 5 integration tests passed!');

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell';
 import { ModeBadge, TestStatusBadge } from '../components/Badges';
+import { WovenBorder } from '../components/BurmeseMotifs';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import {
@@ -30,9 +31,37 @@ import type { Submission, Test, TestMode } from '../types/sayarcheck';
 
 type FilterMode = 'all' | TestMode;
 
+function getWarmGreeting(date: Date = new Date()): {
+  en: string;
+  my: string;
+  sub: string;
+} {
+  const hour = date.getHours();
+  if (hour < 12) {
+    return {
+      en: 'Mingalabar, Sayar!',
+      my: 'မင်္ဂလာပါ ဆရာ!',
+      sub: 'A bright morning for shaping curious minds.',
+    };
+  }
+  if (hour < 17) {
+    return {
+      en: 'Mingalabar, Sayar!',
+      my: 'မင်္ဂလာပါ ဆရာ!',
+      sub: 'Wishing you a calm and productive afternoon of teaching.',
+    };
+  }
+  return {
+    en: 'Mingalabar, Sayar!',
+    my: 'မင်္ဂလာပါ ဆရာ!',
+    sub: 'Warm evening greetings — your students’ progress awaits.',
+  };
+}
+
 export function DashboardPage() {
   const { user, isDemo } = useAuth();
   const { toast } = useToast();
+  const greeting = useMemo(() => getWarmGreeting(), []);
 
   const [tests, setTests] = useState<Test[]>([]);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
@@ -134,27 +163,39 @@ export function DashboardPage() {
   return (
     <AppShell>
       {/* Header Row */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 animate-fade-in-up">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1E2028]">
-            Teacher Dashboard
-          </h1>
+          <div className="inline-flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1E2028]">
+              {greeting.en}
+            </h1>
+            <span
+              lang="my"
+              className="font-my text-base sm:text-lg font-semibold text-[var(--sc-primary)]"
+            >
+              {greeting.my}
+            </span>
+          </div>
           <p className="mt-1 text-sm text-[#575B66]">
-            Create, share, and grade your Quizzes, Assessments, and Exams in one place.
+            {greeting.sub} Create, share, and grade Quizzes, Assessments, and Exams in one place.
           </p>
         </div>
         <Link
           to="/builder/new"
-          className="btn-brand inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold shrink-0"
+          className="btn-brand press-bounce inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold shrink-0"
         >
           <Plus className="h-4.5 w-4.5" strokeWidth={2.5} />
           Create New
         </Link>
       </div>
+      <WovenBorder className="pointer-events-none mt-4 h-3.5 w-full max-w-sm text-[var(--sc-primary)] opacity-20" />
 
       {/* Summary Stat Cards */}
       <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-        <div className="glass-card rounded-3xl p-4 sm:p-5">
+        <div
+          className="glass-card spring-card animate-stagger-in rounded-3xl p-4 sm:p-5"
+          style={{ ['--stagger' as string]: 0 }}
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#575B66]">Active Tests</span>
             <span className="rounded-xl bg-[#DCECEF] p-2 text-[#2D6A6E]">
@@ -169,7 +210,10 @@ export function DashboardPage() {
           </p>
         </div>
 
-        <div className="glass-card rounded-3xl p-4 sm:p-5">
+        <div
+          className="glass-card spring-card animate-stagger-in rounded-3xl p-4 sm:p-5"
+          style={{ ['--stagger' as string]: 1 }}
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#575B66]">Total Submissions</span>
             <span className="rounded-xl bg-[#6E2430]/10 p-2 text-[#6E2430]">
@@ -182,7 +226,10 @@ export function DashboardPage() {
           <p className="mt-0.5 text-xs text-[#575B66]/80">Across all tests</p>
         </div>
 
-        <div className="glass-card rounded-3xl p-4 sm:p-5">
+        <div
+          className="glass-card spring-card animate-stagger-in rounded-3xl p-4 sm:p-5"
+          style={{ ['--stagger' as string]: 2 }}
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#575B66]">Pending Review</span>
             <span className="rounded-xl bg-[#F6E6D4] p-2 text-[#C86D2D]">
@@ -197,7 +244,10 @@ export function DashboardPage() {
           </p>
         </div>
 
-        <div className="glass-card rounded-3xl p-4 sm:p-5">
+        <div
+          className="glass-card spring-card animate-stagger-in rounded-3xl p-4 sm:p-5"
+          style={{ ['--stagger' as string]: 3 }}
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#575B66]">Average Score</span>
             <span className="rounded-xl bg-[#261C21]/10 p-2 text-[#261C21]">
@@ -279,7 +329,7 @@ export function DashboardPage() {
         </div>
       ) : (
         <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filteredTests.map((test) => {
+          {filteredTests.map((test, testIdx) => {
             const qCount = flattenQuestions(test).length;
             const testSubs = submissionsByTest[test.id] ?? [];
             const pendingCount = testSubs.filter(
@@ -297,7 +347,8 @@ export function DashboardPage() {
             return (
               <article
                 key={test.id}
-                className={`flex flex-col rounded-3xl p-5 hover:-translate-y-0.5 hover:shadow-xl ${
+                style={{ ['--stagger' as string]: testIdx }}
+                className={`flex flex-col rounded-3xl p-5 spring-card animate-stagger-in hover:-translate-y-0.5 hover:shadow-xl ${
                   test.mode === 'exam' ? 'glass-card-exam' : 'glass-card'
                 }`}
               >

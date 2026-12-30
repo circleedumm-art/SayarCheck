@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -31,6 +31,7 @@ import {
   SubmissionStatusBadge,
 } from '../components/Badges';
 import { Logo } from '../components/Logo';
+import { KanoteCorner, LotusMandala, WovenBorder } from '../components/BurmeseMotifs';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import {
@@ -430,19 +431,24 @@ export function ResultsPage() {
             onClick={(e) => e.stopPropagation()}
           >
             {/* Print-only Branded Report Header */}
-            <div className="print-only pb-4 mb-4 border-b border-[#DACCB6]">
-              <div className="flex items-center justify-between">
+            <div className="print-only relative overflow-hidden pb-4 mb-4 border-b border-[#DACCB6]">
+              <LotusMandala className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 text-[#6E2430] opacity-[0.08]" />
+              <KanoteCorner className="pointer-events-none absolute left-0 top-0 h-12 w-12 text-[#6E2430] opacity-20" />
+              <div className="relative flex items-center justify-between">
                 <Logo size="md" />
                 <div className="text-right text-xs text-[#575B66]">
                   <p className="font-bold text-[#1E2028]">Student Assessment Report</p>
                   <p>{test.title} · Code: {test.shareCode}</p>
                 </div>
               </div>
+              <WovenBorder className="pointer-events-none relative mt-3 h-3 w-full text-[#6E2430] opacity-25" />
             </div>
 
             {/* Drawer Header */}
-            <div className="flex items-start justify-between gap-4 border-b border-[#1E2028]/10 px-6 py-5 bg-[#F5F1E8]/70">
-              <div>
+            <div className="relative overflow-hidden flex items-start justify-between gap-4 border-b border-[#1E2028]/10 px-6 py-5 bg-[#F5F1E8]/70">
+              <LotusMandala className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 text-[var(--sc-primary)] opacity-[0.07]" />
+              <KanoteCorner className="pointer-events-none absolute right-3 bottom-2 h-14 w-14 -scale-x-100 text-[var(--sc-primary)] opacity-[0.14] no-print" />
+              <div className="relative">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-xl font-bold text-[#1E2028]">
                     {selectedSubmission.studentName}
@@ -457,7 +463,7 @@ export function ResultsPage() {
                     : ''}
                 </p>
               </div>
-              <div className="flex items-center gap-2 no-print">
+              <div className="relative flex items-center gap-2 no-print">
                 <button
                   type="button"
                   onClick={() => window.print()}
@@ -617,7 +623,7 @@ export function ResultsPage() {
                   Per-Skill Breakdown & Readiness
                 </h3>
                 <div className="rounded-2xl border border-[#1E2028]/10 bg-white/80 p-4 space-y-3.5">
-                  {ALL_SKILLS.map((skill) => {
+                  {ALL_SKILLS.map((skill, skillIdx) => {
                     const data = selectedSubmission.skillBreakdown[skill] ?? {
                       earned: 0,
                       total: 0,
@@ -657,7 +663,7 @@ export function ResultsPage() {
                         <div className="h-2.5 w-full rounded-full bg-[#1E2028]/8 overflow-hidden">
                           {assessed && (
                             <div
-                              className={`h-full rounded-full transition-all duration-300 ${
+                              className={`h-full rounded-full progress-elastic animate-bar-fill ${
                                 pct >= passThreshold + 15
                                   ? 'bg-[#2D6A6E]'
                                   : pct >= passThreshold
@@ -666,7 +672,12 @@ export function ResultsPage() {
                                   ? 'bg-[#C86D2D]'
                                   : 'bg-[#A8323E]'
                               }`}
-                              style={{ width: `${pct}%` }}
+                              style={
+                                {
+                                  width: `${pct}%`,
+                                  ['--bar-delay' as string]: skillIdx,
+                                } as CSSProperties
+                              }
                             />
                           )}
                         </div>

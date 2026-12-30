@@ -18,11 +18,20 @@ import {
   Loader2,
   AlertCircle,
   ShieldCheck,
+  Sun,
+  Moon,
+  Monitor,
+  Languages,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { THEMES, useTheme } from '../context/ThemeContext';
+import {
+  THEMES,
+  useTheme,
+  type ColorMode,
+  type FestivalPreview,
+} from '../context/ThemeContext';
 import {
   getIntegrationConfig,
   listSubmissionsForTest,
@@ -93,11 +102,34 @@ export function SettingsPage() {
   const {
     theme,
     setTheme,
-    festivalEnabled,
-    setFestivalEnabled,
+    colorMode,
+    setColorMode,
+    festivalPreview,
+    setFestivalPreview,
     motionEnabled,
     setMotionEnabled,
+    myanmarNumerals,
+    setMyanmarNumerals,
   } = useTheme();
+
+  const colorModeOptions: {
+    value: ColorMode;
+    label: string;
+    hint: string;
+    icon: typeof Sun;
+  }[] = [
+    { value: 'light', label: 'Light', hint: 'Warm daylight', icon: Sun },
+    { value: 'dark', label: 'Dark', hint: 'Soft evening', icon: Moon },
+    { value: 'system', label: 'System', hint: 'Follow device', icon: Monitor },
+  ];
+
+  const festivalOptions: { value: FestivalPreview; label: string }[] = [
+    { value: 'auto', label: 'Auto' },
+    { value: 'off', label: 'Off' },
+    { value: 'thingyan', label: 'Thingyan' },
+    { value: 'thadingyut', label: 'Thadingyut' },
+    { value: 'sparkles', label: 'Sparkles' },
+  ];
 
   const [config, setConfig] = useState<IntegrationConfig>(
     createDefaultIntegrationConfig
@@ -282,8 +314,8 @@ export function SettingsPage() {
                 <div>
                   <h3 className="text-sm font-bold sc-ink">Workspace Theme</h3>
                   <p className="mt-0.5 text-xs sc-muted">
-                    Pick one of five split-complementary moods. Changes apply instantly
-                    across the portal.
+                    Five Myanmar-inspired palettes, each with a Light and Dark variant.
+                    Palette and appearance are saved separately — mix and match freely.
                   </p>
                 </div>
               </div>
@@ -291,6 +323,22 @@ export function SettingsPage() {
               <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {THEMES.map((item) => {
                   const selected = theme === item.id;
+                  const lightSwatches = [
+                    item.swatches.light.canvas,
+                    item.swatches.light.surface,
+                    item.swatches.light.primary,
+                    item.swatches.light.accent,
+                    item.swatches.light.complement,
+                    item.swatches.light.ink,
+                  ];
+                  const darkSwatches = [
+                    item.swatches.dark.canvas,
+                    item.swatches.dark.surface,
+                    item.swatches.dark.primary,
+                    item.swatches.dark.accent,
+                    item.swatches.dark.complement,
+                    item.swatches.dark.ink,
+                  ];
                   return (
                     <button
                       key={item.id}
@@ -314,29 +362,46 @@ export function SettingsPage() {
                           <p className="text-sm font-bold sc-ink">{item.name}</p>
                           <p className="text-[11px] sc-muted">{item.nameMy}</p>
                         </div>
-                        <span
-                          className="rounded-full border px-2 py-0.5 text-[10px] font-semibold sc-muted"
-                          style={{ borderColor: 'var(--sc-border)' }}
-                        >
-                          {item.scheme === 'dark' ? 'Dark' : 'Light'}
-                        </span>
+                        {selected && (
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--sc-primary)]" />
+                        )}
                       </div>
 
-                      <div className="mt-3 flex items-center gap-1.5">
-                        {[
-                          item.swatches.canvas,
-                          item.swatches.surface,
-                          item.swatches.primary,
-                          item.swatches.accent,
-                          item.swatches.complement,
-                          item.swatches.ink,
-                        ].map((color, idx) => (
-                          <span
-                            key={`${item.id}-${idx}`}
-                            className="h-4 w-4 rounded-full border border-black/10"
-                            style={{ backgroundColor: color }}
-                          />
-                        ))}
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <div
+                          className="rounded-xl border border-black/10 p-1.5"
+                          style={{ backgroundColor: item.swatches.light.canvas }}
+                        >
+                          <div className="mb-1 flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide" style={{ color: item.swatches.light.ink }}>
+                            <Sun className="h-2.5 w-2.5" /> Light
+                          </div>
+                          <div className="flex items-center gap-1">
+                            {lightSwatches.map((color, idx) => (
+                              <span
+                                key={`light-${item.id}-${idx}`}
+                                className="h-3 w-3 rounded-full border border-black/10"
+                                style={{ backgroundColor: color }}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                        <div
+                          className="rounded-xl border border-white/10 p-1.5"
+                          style={{ backgroundColor: item.swatches.dark.canvas }}
+                        >
+                          <div className="mb-1 flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide" style={{ color: item.swatches.dark.ink }}>
+                            <Moon className="h-2.5 w-2.5" /> Dark
+                          </div>
+                          <div className="flex items-center gap-1">
+                            {darkSwatches.map((color, idx) => (
+                              <span
+                                key={`dark-${item.id}-${idx}`}
+                                className="h-3 w-3 rounded-full border border-white/15"
+                                style={{ backgroundColor: color }}
+                              />
+                            ))}
+                          </div>
+                        </div>
                       </div>
 
                       <p className="mt-2.5 text-[11px] leading-relaxed sc-muted">
@@ -346,7 +411,7 @@ export function SettingsPage() {
                       {selected && (
                         <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-[var(--sc-primary)]">
                           <CheckCircle2 className="h-3.5 w-3.5" />
-                          Active theme
+                          Active palette
                         </span>
                       )}
                     </button>
@@ -356,25 +421,106 @@ export function SettingsPage() {
             </div>
 
             <div className="border-t border-[var(--sc-border)] pt-4 space-y-4">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <h3 className="text-sm font-bold sc-ink">Festival Overlay</h3>
-                  <p className="mt-0.5 text-xs sc-muted">
-                    Show gentle seasonal petals drifting across the workspace.
-                  </p>
+              <div>
+                <h3 className="text-sm font-bold sc-ink">Appearance Mode</h3>
+                <p className="mt-0.5 text-xs sc-muted">
+                  Choose Light, Dark, or match your device. You can also toggle quickly
+                  with the sun/moon button in the header.
+                </p>
+                <div
+                  role="radiogroup"
+                  aria-label="Appearance mode"
+                  className="mt-3 grid grid-cols-3 gap-2"
+                >
+                  {colorModeOptions.map((opt) => {
+                    const Icon = opt.icon;
+                    const active = colorMode === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => setColorMode(opt.value)}
+                        className="press-bounce inline-flex items-center justify-center gap-2 rounded-2xl border px-3 py-2.5 text-left cursor-pointer"
+                        style={{
+                          borderColor: active ? 'var(--sc-primary)' : 'var(--sc-border)',
+                          background: active
+                            ? 'var(--sc-surface-tint)'
+                            : 'var(--sc-surface-soft)',
+                        }}
+                      >
+                        <Icon
+                          className={`h-4 w-4 shrink-0 ${
+                            active ? 'text-[var(--sc-primary)]' : 'sc-muted'
+                          }`}
+                        />
+                        <span className="min-w-0">
+                          <span className="block text-xs font-bold sc-ink">{opt.label}</span>
+                          <span className="block text-[10px] sc-muted truncate">{opt.hint}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="border-t border-[var(--sc-border)] pt-4">
+                <h3 className="text-sm font-bold sc-ink">Festival Overlay</h3>
+                <p className="mt-0.5 text-xs sc-muted">
+                  Delicate seasonal motifs that celebrate Myanmar festivals. Auto follows
+                  the calendar — Thingyan petals in April, glowing lanterns around
+                  Thadingyut &amp; Tazaungdaing, and golden sparkles for New Year.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {festivalOptions.map((opt) => {
+                    const active = festivalPreview === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setFestivalPreview(opt.value)}
+                        className="press-bounce rounded-full border px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
+                        style={{
+                          borderColor: active ? 'var(--sc-primary)' : 'var(--sc-border)',
+                          background: active
+                            ? 'var(--sc-primary)'
+                            : 'var(--sc-surface-soft)',
+                          color: active ? '#FFFFFF' : 'var(--sc-ink)',
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 border-t border-[var(--sc-border)] pt-4">
+                <div className="flex items-start gap-2.5">
+                  <Languages className="mt-0.5 h-4 w-4 shrink-0 text-[var(--sc-primary)]" />
+                  <div>
+                    <h3 className="text-sm font-bold sc-ink">Myanmar Numerals</h3>
+                    <p className="mt-0.5 text-xs sc-muted">
+                      Show soft Myanmar digits (၀–၉) alongside English scores and
+                      question counters when students use မြန်မာ or Both language mode.
+                    </p>
+                  </div>
                 </div>
                 <Toggle
-                  checked={festivalEnabled}
-                  onChange={setFestivalEnabled}
-                  label="Toggle Festival Overlay"
+                  checked={myanmarNumerals}
+                  onChange={setMyanmarNumerals}
+                  label="Toggle Myanmar Numerals"
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center justify-between gap-4 border-t border-[var(--sc-border)] pt-4">
                 <div>
                   <h3 className="text-sm font-bold sc-ink">Interface Motion</h3>
                   <p className="mt-0.5 text-xs sc-muted">
-                    Enable springy navigation and card transitions.
+                    Enable springy navigation, card entrances, and lively celebrations.
+                    Always respects your device&apos;s reduced-motion setting.
                   </p>
                 </div>
                 <Toggle

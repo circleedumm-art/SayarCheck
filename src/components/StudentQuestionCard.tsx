@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { Check, CheckCircle2, XCircle, ArrowLeft, ArrowRight, Bookmark } from 'lucide-react';
 import {
   type AnswerValue,
@@ -27,6 +28,8 @@ import {
   TrueFalseNGInput,
   WordBankInput,
 } from './InteractiveQuestions';
+import { useTheme } from '../context/ThemeContext';
+import { toMyanmarDigits } from '../utils/myanmarDigits';
 
 interface StudentQuestionCardProps {
   question: Question;
@@ -65,6 +68,8 @@ export function StudentQuestionCard({
   onToggleFlag,
   isActive = false,
 }: StudentQuestionCardProps) {
+  const { myanmarNumerals } = useTheme();
+  const showMyDigits = myanmarNumerals && locale !== 'en';
   const isManual = isManualReviewQuestion(question.type);
   const result =
     showInstantFeedback && checked && !isManual
@@ -206,7 +211,11 @@ export function StudentQuestionCard({
   const overMax = question.maxWords !== undefined && words > question.maxWords;
 
   return (
-    <div id={`student-q-${question.id}`} className={`${cardClass} scroll-mt-28`}>
+    <div
+      id={`student-q-${question.id}`}
+      style={{ ['--stagger' as string]: Math.min(number, 6) } as CSSProperties}
+      className={`${cardClass} animate-stagger-in scroll-mt-28`}
+    >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
         <div className="flex flex-wrap items-center gap-2">
@@ -231,6 +240,11 @@ export function StudentQuestionCard({
             }`}
           >
             {pickText(PORTAL_STRINGS.room.questionCounter(number, totalQuestions), locale)}
+            {showMyDigits && (
+              <span lang="my" className="font-my ml-1.5 opacity-75">
+                ({toMyanmarDigits(number)}/{toMyanmarDigits(totalQuestions)})
+              </span>
+            )}
           </span>
           {question.type === 'mcq_multi' && (
             <span
@@ -345,9 +359,9 @@ export function StudentQuestionCard({
                 key={opt.id}
                 type="button"
                 onClick={() => onChange(opt.id)}
-                className={`w-full flex items-center gap-3.5 border px-4 py-3 text-left text-sm cursor-pointer ${
+                className={`press-bounce w-full flex items-center gap-3.5 border px-4 py-3 text-left text-sm cursor-pointer ${
                   isQuiz ? 'rounded-2xl font-medium' : isExam ? 'rounded-xl' : 'rounded-xl'
-                } ${optionStyle}`}
+                } ${optionStyle} ${selected && isQuiz ? 'animate-snap-pop' : ''}`}
               >
                 <span
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
@@ -415,9 +429,9 @@ export function StudentQuestionCard({
                 key={opt.id}
                 type="button"
                 onClick={() => toggleMulti(opt.id)}
-                className={`w-full flex items-center gap-3.5 border px-4 py-3 text-left text-sm cursor-pointer ${
+                className={`press-bounce w-full flex items-center gap-3.5 border px-4 py-3 text-left text-sm cursor-pointer ${
                   isQuiz ? 'rounded-2xl font-medium' : isExam ? 'rounded-xl' : 'rounded-xl'
-                } ${optionStyle}`}
+                } ${optionStyle} ${selected && isQuiz ? 'animate-snap-pop' : ''}`}
               >
                 <span
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 ${
@@ -606,7 +620,7 @@ export function StudentQuestionCard({
                   : !stringVal.trim()
               }
               lang={isMyUI ? 'my' : 'en'}
-              className={`rounded-xl bg-amber-500 px-4 py-1.5 text-xs font-bold text-white hover:bg-amber-600 disabled:opacity-40 cursor-pointer ${
+              className={`press-bounce rounded-xl bg-amber-500 px-4 py-1.5 text-xs font-bold text-white hover:bg-amber-600 disabled:opacity-40 cursor-pointer ${
                 isMyUI ? 'font-my' : ''
               }`}
             >
@@ -614,8 +628,9 @@ export function StudentQuestionCard({
             </button>
           ) : result.isCorrect ? (
             <div
+              key={`correct-${result.earned}-${number}`}
               lang={isMyUI ? 'my' : 'en'}
-              className={`inline-flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs font-bold text-emerald-700 ${
+              className={`animate-pop-joy inline-flex flex-wrap items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs font-bold text-emerald-700 ${
                 isMyUI ? 'font-my' : ''
               }`}
             >
@@ -628,11 +643,15 @@ export function StudentQuestionCard({
                   </span>
                 )}
               </span>
+              <span lang="my" className="font-my font-semibold text-emerald-600">
+                · အရမ်းတော်တယ်! Brilliant!
+              </span>
             </div>
           ) : (
             <div
+              key={`wrong-${number}`}
               lang={isMyUI ? 'my' : 'en'}
-              className={`flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2 text-xs text-rose-700 ${
+              className={`animate-shake-soft flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2 text-xs text-rose-700 ${
                 isMyUI ? 'font-my' : ''
               }`}
             >
@@ -647,6 +666,9 @@ export function StudentQuestionCard({
                 )}
                 {pickText(PORTAL_STRINGS.room.correctAnswerLabel, locale)}{' '}
                 <span className="font-semibold">{getCorrectAnswerDisplay(question)}</span>
+                <span lang="my" className="font-my mt-1 block font-semibold text-rose-600">
+                  ဆက်ကြိုးစားပါ! Keep going!
+                </span>
               </span>
             </div>
           )}

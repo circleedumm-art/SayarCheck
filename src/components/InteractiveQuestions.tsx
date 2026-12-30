@@ -61,9 +61,9 @@ export function TrueFalseNGInput({
             key={item.key}
             type="button"
             onClick={() => onChange(item.key)}
-            className={`cursor-pointer border px-4 py-3 text-center text-sm font-bold ${
+            className={`press-bounce cursor-pointer border px-4 py-3 text-center text-sm font-bold ${
               mode === 'quiz' ? 'rounded-2xl' : mode === 'exam' ? 'rounded-md' : 'rounded-xl'
-            } ${selected ? activeClass : idleClass}`}
+            } ${selected ? `${activeClass} ${mode === 'exam' ? '' : 'animate-snap-pop'}` : idleClass}`}
           >
             <span lang={isMyUI ? 'my' : 'en'} className={`block ${isMyUI ? 'font-my' : ''}`}>
               {pickText(item.text, locale)}
@@ -178,7 +178,7 @@ export function MatchingInput({
                     onClick={() =>
                       setSelectedLeft((prev) => (prev === pair.id ? null : pair.id))
                     }
-                    className="flex items-start gap-2.5 text-left flex-1 cursor-pointer"
+                    className="press-bounce flex items-start gap-2.5 text-left flex-1 cursor-pointer"
                   >
                     <span
                       className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md border text-[11px] font-bold ${colorClass}`}
@@ -238,7 +238,7 @@ export function MatchingInput({
                 </div>
 
                 {matchedRight && (
-                  <p className="pl-8 text-[11px] font-semibold text-emerald-700">
+                  <p className="animate-snap-pop pl-8 text-[11px] font-semibold text-emerald-700">
                     ✓ {resolveContent(matchedRight.right, matchedRight.rightMy, locale).primary}
                   </p>
                 )}
@@ -275,11 +275,11 @@ export function MatchingInput({
                     assignPair(ownerLeftId, '');
                   }
                 }}
-                className={`w-full flex items-center justify-between gap-2 rounded-xl border px-3.5 py-3 text-left text-sm cursor-pointer ${
+                className={`press-bounce w-full flex items-center justify-between gap-2 rounded-xl border px-3.5 py-3 text-left text-sm cursor-pointer ${
                   selectedLeft
                     ? 'border-dashed border-indigo-400 bg-indigo-50/40 hover:bg-indigo-50'
                     : ownerIdx >= 0
-                    ? 'border-slate-300 bg-white'
+                    ? 'border-slate-300 bg-white animate-snap-pop'
                     : 'border-slate-200 bg-white hover:border-slate-300'
                 }`}
               >
@@ -374,7 +374,7 @@ export function ReorderingInput({
 
           return (
             <div
-              key={id}
+              key={`${id}-${idx}`}
               draggable
               onDragStart={() => setDragIdx(idx)}
               onDragOver={(e) => e.preventDefault()}
@@ -383,13 +383,13 @@ export function ReorderingInput({
                 setDragIdx(null);
               }}
               onDragEnd={() => setDragIdx(null)}
-              className={`flex items-center gap-3 border px-3.5 py-3 select-none ${
+              className={`spring-card animate-snap-pop flex items-center gap-3 border px-3.5 py-3 select-none ${
                 mode === 'quiz'
                   ? 'rounded-2xl border-amber-200 bg-white'
                   : mode === 'exam'
                   ? 'rounded-md border-slate-300 bg-white'
                   : 'rounded-xl border-slate-200 bg-white'
-              } ${isDragging ? 'opacity-50 ring-2 ring-indigo-300' : ''}`}
+              } ${isDragging ? 'opacity-50 ring-2 ring-indigo-300 scale-[0.99]' : ''}`}
             >
               <GripVertical className="h-4 w-4 text-slate-400 shrink-0 cursor-grab" />
               <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-slate-100 text-xs font-bold text-slate-600 shrink-0">
@@ -417,7 +417,7 @@ export function ReorderingInput({
                   onClick={() => move(idx, idx - 1)}
                   title={pickText(PORTAL_STRINGS.room.moveUp, locale)}
                   aria-label={pickText(PORTAL_STRINGS.room.moveUp, locale)}
-                  className="rounded-lg border border-slate-200 bg-slate-50 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                  className="press-bounce rounded-lg border border-slate-200 bg-slate-50 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
                 >
                   <ArrowUp className="h-3.5 w-3.5" />
                 </button>
@@ -427,7 +427,7 @@ export function ReorderingInput({
                   onClick={() => move(idx, idx + 1)}
                   title={pickText(PORTAL_STRINGS.room.moveDown, locale)}
                   aria-label={pickText(PORTAL_STRINGS.room.moveDown, locale)}
-                  className="rounded-lg border border-slate-200 bg-slate-50 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                  className="press-bounce rounded-lg border border-slate-200 bg-slate-50 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
                 >
                   <ArrowDown className="h-3.5 w-3.5" />
                 </button>
@@ -550,6 +550,7 @@ export function WordBankInput({
             <span>{part}</span>
             {idx < blankCount && (
               <button
+                key={`blank-${idx}-${blanks[idx] ?? ''}`}
                 type="button"
                 onClick={() => handleBlankTap(idx)}
                 onDragOver={(e) => e.preventDefault()}
@@ -557,13 +558,15 @@ export function WordBankInput({
                   const dropped = e.dataTransfer.getData('text/plain');
                   if (dropped) placeWordInBlank(idx, dropped);
                 }}
-                className={`mx-1.5 inline-flex min-w-[92px] items-center justify-center rounded-lg border-2 px-3 py-1 text-sm font-bold align-baseline cursor-pointer ${
+                className={`press-bounce mx-1.5 inline-flex min-w-[92px] items-center justify-center rounded-lg border-2 px-3 py-1 text-sm font-bold align-baseline cursor-pointer ${
                   blanks[idx]
-                    ? mode === 'quiz'
-                      ? 'border-amber-400 bg-amber-100 text-amber-900 hover:bg-amber-200'
-                      : mode === 'exam'
-                      ? 'border-slate-900 bg-slate-900 text-white hover:bg-slate-700'
-                      : 'border-teal-500 bg-teal-50 text-teal-900 hover:bg-teal-100'
+                    ? `animate-snap-pop ${
+                        mode === 'quiz'
+                          ? 'border-amber-400 bg-amber-100 text-amber-900 hover:bg-amber-200'
+                          : mode === 'exam'
+                          ? 'border-slate-900 bg-slate-900 text-white hover:bg-slate-700'
+                          : 'border-teal-500 bg-teal-50 text-teal-900 hover:bg-teal-100'
+                      }`
                     : selectedWord
                     ? 'border-dashed border-indigo-500 bg-indigo-50 text-indigo-600'
                     : 'border-dashed border-slate-400 bg-white text-slate-400 hover:border-slate-600'
@@ -613,9 +616,9 @@ export function WordBankInput({
                     setSelectedWord(item.word);
                   }}
                   onClick={() => handleBankWordTap(item.word)}
-                  className={`rounded-xl border px-3.5 py-2 text-sm font-semibold cursor-pointer shadow-2xs ${
+                  className={`press-bounce rounded-xl border px-3.5 py-2 text-sm font-semibold cursor-pointer shadow-2xs ${
                     active
-                      ? chipActive
+                      ? `${chipActive} animate-snap-pop`
                       : 'border-slate-200 bg-slate-50 text-slate-800 hover:border-slate-400 hover:bg-slate-100'
                   }`}
                 >
