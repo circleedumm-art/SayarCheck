@@ -24,10 +24,22 @@ export function ModeBadge({
   compact?: boolean;
   locale?: PortalLocale;
 }) {
-  const styles: Record<TestMode, string> = {
-    quiz: 'bg-[#F6E6D4]/90 text-[#9A4E1A] border-[#C86D2D]/25',
-    assessment: 'bg-[#DCECEF]/90 text-[#235457] border-[#2D6A6E]/25',
-    exam: 'bg-[#261C21] text-[#F5F1E8] border-[#6E2430]/60',
+  const styleMap: Record<TestMode, React.CSSProperties> = {
+    quiz: {
+      backgroundColor: 'var(--sc-quiz-soft)',
+      color: 'var(--sc-quiz-ink)',
+      borderColor: 'color-mix(in srgb, var(--sc-quiz) 28%, transparent)',
+    },
+    assessment: {
+      backgroundColor: 'var(--sc-complement-soft)',
+      color: 'var(--sc-complement-ink)',
+      borderColor: 'color-mix(in srgb, var(--sc-complement) 28%, transparent)',
+    },
+    exam: {
+      backgroundColor: 'var(--sc-exam)',
+      color: 'var(--sc-exam-ink)',
+      borderColor: 'color-mix(in srgb, var(--sc-primary) 48%, transparent)',
+    },
   };
 
   const Icon =
@@ -40,9 +52,10 @@ export function ModeBadge({
   return (
     <span
       lang={locale === 'my' ? 'my' : 'en'}
+      style={styleMap[mode]}
       className={`inline-flex items-center gap-1.5 rounded-full border font-semibold ${
-        compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-0.5 text-xs'
-      } ${locale === 'my' ? 'leading-[1.6]' : ''} ${styles[mode]}`}
+        compact ? 'px-2.5 py-0.5 text-[11px]' : 'px-3 py-0.5 text-xs'
+      } ${locale === 'my' || locale === 'both' ? 'font-my leading-[1.72]' : ''}`}
     >
       <Icon className="h-3 w-3 shrink-0" />
       <span>{label}</span>
@@ -158,7 +171,12 @@ export function IntegrityBadge({ log }: { log?: IntegrityLog }) {
     return (
       <span
         title={`${switches} tab switch${switches > 1 ? 'es' : ''}`}
-        className="inline-flex items-center gap-1 rounded-full border border-[#C86D2D]/35 bg-[#F6E6D4]/85 px-2.5 py-0.5 text-[11px] font-semibold text-[#9A4E1A] whitespace-nowrap"
+        style={{
+          backgroundColor: 'var(--sc-quiz-soft)',
+          color: 'var(--sc-quiz-ink)',
+          borderColor: 'color-mix(in srgb, var(--sc-quiz) 35%, transparent)',
+        }}
+        className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap"
       >
         <AlertTriangle className="h-3 w-3 shrink-0" />
         Caution ({switches})
@@ -167,7 +185,14 @@ export function IntegrityBadge({ log }: { log?: IntegrityLog }) {
   }
 
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-[#2D6A6E]/25 bg-[#DCECEF]/80 px-2.5 py-0.5 text-[11px] font-semibold text-[#235457] whitespace-nowrap">
+    <span
+      style={{
+        backgroundColor: 'var(--sc-complement-soft)',
+        color: 'var(--sc-complement-ink)',
+        borderColor: 'color-mix(in srgb, var(--sc-complement) 28%, transparent)',
+      }}
+      className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap"
+    >
       <ShieldCheck className="h-3 w-3 shrink-0" />
       Clean
     </span>

@@ -40,19 +40,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={{ toast }}>
       {children}
       <div
-        className="pointer-events-none fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full px-4 sm:px-0"
+        className="pointer-events-none fixed bottom-24 sm:bottom-5 right-4 sm:right-5 z-50 flex flex-col gap-2.5 max-w-sm w-[calc(100%-2rem)] sm:w-full"
         aria-live="polite"
       >
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`pointer-events-auto animate-pop-in flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm font-medium shadow-lg backdrop-blur-xl ${
-              t.variant === 'success'
-                ? 'border-[#2D6A6E]/25 bg-[#FFFCF6]/92 text-[#1E2028]'
-                : t.variant === 'error'
-                ? 'border-[#A8323E]/30 bg-[#FFFCF6]/95 text-[#6E2430]'
-                : 'border-white/75 bg-[#FFFCF6]/92 text-[#1E2028]'
-            }`}
+            style={{
+              backgroundColor: 'var(--sc-surface-strong)',
+              borderColor:
+                t.variant === 'error'
+                  ? 'color-mix(in srgb, var(--sc-accent) 42%, transparent)'
+                  : t.variant === 'success'
+                  ? 'color-mix(in srgb, var(--sc-complement) 38%, transparent)'
+                  : 'var(--sc-border-strong)',
+              color: 'var(--sc-ink)',
+            }}
+            className="pointer-events-auto animate-pop-in flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm font-medium shadow-lg backdrop-blur-xl"
           >
             {t.variant === 'success' && (
               <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-[#2D6A6E]" />

@@ -14,10 +14,10 @@ export function Logo({
   // Scaling the <img> to 119.14% width crops transparent outer margins precisely.
   const frameClass =
     size === 'sm'
-      ? 'h-7 w-[33px] rounded-md'
+      ? 'h-7 w-[33px] rounded-lg'
       : size === 'lg'
-      ? 'h-12 w-[56px] rounded-xl'
-      : 'h-9 w-[42px] rounded-lg';
+      ? 'h-12 w-[56px] rounded-2xl'
+      : 'h-9 w-[42px] rounded-xl';
 
   const textClass =
     size === 'sm' ? 'text-base' : size === 'lg' ? 'text-2xl' : 'text-lg';
@@ -25,7 +25,7 @@ export function Logo({
   return (
     <span className="inline-flex items-center gap-2.5 select-none">
       <span
-        className={`${frameClass} relative inline-flex shrink-0 items-center justify-center overflow-hidden bg-[#F3EFE6] ring-1 ring-black/8 shadow-xs`}
+        className={`${frameClass} relative inline-flex shrink-0 items-center justify-center overflow-hidden bg-[#F3EFE6] ring-1 ring-black/10 shadow-xs`}
       >
         <img
           src="/sayarcheck-logo.svg"
@@ -35,15 +35,9 @@ export function Logo({
         />
       </span>
       {showWordmark && (
-        <span className={`${textClass} font-bold tracking-tight text-[#1E2028]`}>
+        <span className={`${textClass} font-display font-bold tracking-tight sc-ink`}>
           Sayar
-          <span
-            className={
-              subtle
-                ? 'text-[#575B66]'
-                : 'text-brand-gradient'
-            }
-          >
+          <span className={subtle ? 'sc-muted' : 'text-brand-gradient'}>
             Check
           </span>
         </span>

@@ -7,9 +7,13 @@ import {
   LogOut,
   ExternalLink,
   FlaskConical,
+  Sun,
+  Moon,
+  Eye,
 } from 'lucide-react';
 import { Logo } from './Logo';
 import { useAuth } from '../context/AuthContext';
+import { THEMES, useTheme } from '../context/ThemeContext';
 
 interface AppShellProps {
   children: ReactNode;
@@ -17,6 +21,7 @@ interface AppShellProps {
 
 export function AppShell({ children }: AppShellProps) {
   const { user, signOut } = useAuth();
+  const { theme, isDark, setTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -25,10 +30,22 @@ export function AppShell({ children }: AppShellProps) {
     navigate('/login');
   };
 
+  const handleQuickMoodToggle = () => {
+    if (isDark) {
+      const next = theme === 'midnight-ink' ? 'matcha-slate' : 'crimson-cream';
+      setTheme(next);
+    } else {
+      const next = theme === 'matcha-slate' ? 'midnight-ink' : 'espresso-night';
+      setTheme(next);
+    }
+  };
+
+  const activeThemeName = THEMES.find((t) => t.id === theme)?.name ?? 'Theme';
+
   const navItems = [
-    { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { to: '/builder/new', label: 'Create Test', icon: Plus },
-    { to: '/settings', label: 'Settings', icon: Settings },
+    { to: '/dashboard', label: 'Dashboard', shortLabel: 'Dashboard', icon: LayoutDashboard },
+    { to: '/builder/new', label: 'New Test', shortLabel: 'New Test', icon: Plus },
+    { to: '/settings', label: 'Settings', shortLabel: 'Settings', icon: Settings },
   ];
 
   const isActive = (path: string) => {
@@ -41,15 +58,21 @@ export function AppShell({ children }: AppShellProps) {
     return location.pathname.startsWith(path);
   };
 
+  // Detect if user has a quick student preview link available from the current route
+  const isResultsOrBuilder =
+    location.pathname.startsWith('/results') || location.pathname.startsWith('/builder');
+
   return (
-    <div className="min-h-screen bg-brand-canvas flex flex-col">
-      <header className="glass-header sticky top-0 z-30 no-print">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8 gap-4">
-          <div className="flex items-center gap-6">
-            <Link to="/dashboard" className="shrink-0">
+    <div className="relative min-h-screen bg-brand-canvas flex flex-col">
+      {/* Minimal Floating Top Navigation */}
+      <header className="sticky top-0 z-30 no-print px-3 pt-3 sm:px-6 lg:px-8">
+        <div className="glass-card mx-auto flex h-14 sm:h-15 max-w-7xl items-center justify-between rounded-2xl sm:rounded-full px-3.5 sm:px-5 gap-3">
+          <div className="flex items-center gap-5 min-w-0">
+            <Link to="/dashboard" className="shrink-0 spring-press">
               <Logo size="md" />
             </Link>
-            <nav className="hidden md:flex items-center gap-1.5">
+
+            <nav className="hidden lg:flex items-center gap-1" aria-label="Primary">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const active = isActive(item.to);
@@ -57,10 +80,10 @@ export function AppShell({ children }: AppShellProps) {
                   <Link
                     key={item.to}
                     to={item.to}
-                    className={`inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-semibold ${
+                    className={`island-pill-spring inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold active:scale-[0.96] ${
                       active
                         ? 'bg-brand-gradient text-white shadow-sm'
-                        : 'text-[#575B66] hover:bg-[#1E2028]/6 hover:text-[#1E2028]'
+                        : 'sc-muted hover:bg-[var(--sc-surface-tint)] hover:text-[var(--sc-ink)]'
                     }`}
                   >
                     <Icon className="h-4 w-4" />
@@ -71,34 +94,54 @@ export function AppShell({ children }: AppShellProps) {
             </nav>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {user?.isDemo && (
-              <span className="glass-pill hidden sm:inline-flex items-center gap-1.5 rounded-full border-[#C86D2D]/30 bg-[#F6E6D4]/80 px-3 py-1 text-xs font-semibold text-[#9A4E1A]">
-                <FlaskConical className="h-3.5 w-3.5" />
-                Demo Mode
+              <span
+                style={{
+                  backgroundColor: 'var(--sc-quiz-soft)',
+                  color: 'var(--sc-quiz-ink)',
+                  borderColor: 'color-mix(in srgb, var(--sc-quiz) 28%, transparent)',
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold"
+              >
+                <FlaskConical className="h-3 w-3 shrink-0" />
+                <span className="hidden sm:inline">Demo Mode</span>
+                <span className="sm:hidden">Demo</span>
               </span>
             )}
+
+            <button
+              type="button"
+              onClick={handleQuickMoodToggle}
+              className="glass-pill spring-press inline-flex h-8.5 w-8.5 items-center justify-center rounded-full sc-muted hover:text-[var(--sc-primary)] cursor-pointer"
+              title={`Switch theme (Current: ${activeThemeName})`}
+              aria-label={`Switch light/dark theme (Current: ${activeThemeName})`}
+            >
+              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
             <Link
               to="/t/TRV101"
               target="_blank"
-              className="glass-pill hidden lg:inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-[#575B66] hover:text-[#6E2430] hover:border-[#6E2430]/25"
+              className="glass-pill spring-press hidden xl:inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold sc-muted hover:text-[var(--sc-primary)]"
             >
-              Student Portal
+              Student View
               <ExternalLink className="h-3.5 w-3.5" />
             </Link>
-            <div className="flex items-center gap-2.5 border-l border-[#1E2028]/10 pl-3">
+
+            <div className="flex items-center gap-2.5 border-l pl-2.5 sm:pl-3" style={{ borderColor: 'var(--sc-border)' }}>
               <div className="hidden sm:flex flex-col items-end leading-tight">
-                <span className="text-xs font-semibold text-[#1E2028] max-w-[140px] truncate">
+                <span className="text-xs font-semibold sc-ink max-w-[130px] truncate">
                   {user?.displayName || 'Teacher'}
                 </span>
-                <span className="text-[11px] text-[#575B66] max-w-[140px] truncate">
+                <span className="text-[11px] sc-muted max-w-[130px] truncate">
                   {user?.email}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="glass-pill inline-flex h-9 w-9 items-center justify-center rounded-full text-[#575B66] hover:bg-[#A8323E]/10 hover:border-[#A8323E]/30 hover:text-[#6E2430] cursor-pointer"
+                className="glass-pill spring-press inline-flex h-8.5 w-8.5 items-center justify-center rounded-full sc-muted hover:text-[var(--sc-accent)] cursor-pointer"
                 title="Sign out"
                 aria-label="Sign out"
               >
@@ -107,9 +150,19 @@ export function AppShell({ children }: AppShellProps) {
             </div>
           </div>
         </div>
+      </header>
 
-        {/* Mobile sub-nav */}
-        <div className="flex md:hidden items-center gap-1.5 overflow-x-auto border-t border-[#1E2028]/6 px-3 py-2">
+      {/* Main Content with bottom safe padding for the Dynamic Island on mobile/tablet */}
+      <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-island-safe sm:px-6 sm:pt-7 lg:px-8 lg:pb-12">
+        {children}
+      </main>
+
+      {/* Floating Dynamic Island Bottom Navigation (Mobile & Tablet) */}
+      <nav
+        aria-label="Mobile navigation"
+        className="lg:hidden fixed bottom-island-safe left-1/2 -translate-x-1/2 z-40 no-print"
+      >
+        <div className="dynamic-island inline-flex items-center gap-1 rounded-full p-1.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.to);
@@ -117,29 +170,39 @@ export function AppShell({ children }: AppShellProps) {
               <Link
                 key={item.to}
                 to={item.to}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${
+                aria-current={active ? 'page' : undefined}
+                className={`island-pill-spring inline-flex items-center gap-1.5 rounded-full active:scale-[0.94] whitespace-nowrap ${
                   active
-                    ? 'bg-brand-gradient text-white shadow-xs'
-                    : 'text-[#575B66] hover:bg-[#1E2028]/6'
+                    ? 'bg-brand-gradient px-4 py-2.5 text-white shadow-md'
+                    : 'px-3.5 py-2.5 text-[var(--sc-island-muted)] hover:text-[var(--sc-island-ink)] hover:bg-white/10'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
-                {item.label}
+                <Icon className="h-4.5 w-4.5 shrink-0" strokeWidth={active ? 2.4 : 2} />
+                {active && (
+                  <span className="text-xs font-semibold tracking-tight animate-pop-in">
+                    {item.shortLabel}
+                  </span>
+                )}
               </Link>
             );
           })}
-          {user?.isDemo && (
-            <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border border-[#C86D2D]/30 bg-[#F6E6D4]/85 px-2.5 py-0.5 text-[11px] font-semibold text-[#9A4E1A]">
-              <FlaskConical className="h-3 w-3" />
-              Demo
-            </span>
-          )}
-        </div>
-      </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        {children}
-      </main>
+          <span
+            className="mx-0.5 h-5 w-px bg-white/15 shrink-0"
+            aria-hidden="true"
+          />
+
+          <Link
+            to="/t/TRV101?preview=1"
+            target="_blank"
+            title={isResultsOrBuilder ? 'Preview Student View' : 'Open Student View'}
+            aria-label="Open Student View"
+            className="island-pill-spring inline-flex items-center gap-1.5 rounded-full px-3 py-2.5 text-[var(--sc-island-muted)] hover:text-[var(--sc-island-ink)] hover:bg-white/10 active:scale-[0.94]"
+          >
+            <Eye className="h-4.5 w-4.5 shrink-0" />
+          </Link>
+        </div>
+      </nav>
     </div>
   );
 }
