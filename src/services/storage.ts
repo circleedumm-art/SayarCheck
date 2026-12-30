@@ -15,11 +15,21 @@ import {
   createSeedTests,
   DEMO_OWNER_ID,
 } from '../data/seedData';
-import type { AnswerValue, Submission, Test } from '../types/sayarcheck';
+import type {
+  AnswerValue,
+  IntegrationConfig,
+  Submission,
+  Test,
+} from '../types/sayarcheck';
 
 const TESTS_KEY = 'sayarcheck_demo_tests_v1';
 const SUBMISSIONS_KEY = 'sayarcheck_demo_submissions_v1';
 const SEEDED_KEY = 'sayarcheck_demo_seeded_v1';
+const INTEGRATION_KEY_PREFIX = 'sayarcheck_demo_integration_';
+
+function getIntegrationStorageKey(ownerId: string): string {
+  return `${INTEGRATION_KEY_PREFIX}${ownerId || 'demo'}_v1`;
+}
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -329,4 +339,28 @@ export function clearStudentDraft(shareCode: string): void {
   } catch {
     // ignore
   }
+}
+
+export async function getIntegrationConfig(
+  ownerId: string,
+  useDemo: boolean
+): Promise<IntegrationConfig | null> {
+  if (shouldUseFirestore(useDemo) && db) {
+    const snap = await getDoc(doc(db, 'integrations', ownerId));
+    return snap.exists() ? (snap.data() as IntegrationConfig) : null;
+  }
+  return readJson<IntegrationConfig | null>(getIntegrationStorageKey(ownerId), null);
+}
+
+export async function saveIntegrationConfig(
+  ownerId: string,
+  config: IntegrationConfig,
+  useDemo: boolean
+): Promise<IntegrationConfig> {
+  if (shouldUseFirestore(useDemo) && db) {
+    await setDoc(doc(db, 'integrations', ownerId), config);
+    return config;
+  }
+  writeJson(getIntegrationStorageKey(ownerId), config);
+  return config;
 }

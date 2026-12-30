@@ -74,6 +74,7 @@ export function StudentPortalPage() {
   const { shareCode } = useParams<{ shareCode: string }>();
   const [searchParams] = useSearchParams();
   const isPreview = searchParams.get('preview') === '1';
+  const queryStudentRef = searchParams.get('studentRef')?.trim() ?? '';
 
   const [locale, setLocale] = useState<PortalLocale>(() => loadPortalLocale());
   const [stage, setStage] = useState<Stage>('loading');
@@ -81,7 +82,9 @@ export function StudentPortalPage() {
   const [attemptSeed, setAttemptSeed] = useState<string>(() => generateId('att'));
 
   const [studentName, setStudentName] = useState('');
-  const [studentRef, setStudentRef] = useState('');
+  const [studentRef, setStudentRef] = useState(() =>
+    searchParams.get('preview') === '1' ? '' : queryStudentRef
+  );
   const [answers, setAnswers] = useState<Record<string, AnswerValue>>({});
   const [checkedMap, setCheckedMap] = useState<Record<string, boolean>>({});
   const [flaggedIds, setFlaggedIds] = useState<string[]>([]);
@@ -155,7 +158,7 @@ export function StudentPortalPage() {
       const draft = loadStudentDraft(loaded.shareCode);
       if (draft && draft.studentName && !isPreview) {
         setStudentName(draft.studentName);
-        setStudentRef(draft.studentRef ?? '');
+        setStudentRef(queryStudentRef || draft.studentRef || '');
         setAnswers(draft.answers ?? {});
         setFlaggedIds(draft.flaggedIds ?? []);
         setStartedAt(draft.startedAt);
@@ -163,12 +166,22 @@ export function StudentPortalPage() {
         setDraftRestored(true);
       } else {
         setAttemptSeed(generateId('att'));
+        if (queryStudentRef && !isPreview) {
+          setStudentRef(queryStudentRef);
+        }
       }
 
       setStage('join');
     };
     void load();
-  }, [shareCode, isPreview]);
+  }, [shareCode, isPreview, queryStudentRef]);
+
+  // Keep the SayarLog student reference from the link in sync on the join screen.
+  useEffect(() => {
+    if (queryStudentRef && !isPreview) {
+      setStudentRef(queryStudentRef);
+    }
+  }, [queryStudentRef, isPreview]);
 
   // Deterministic per-attempt ordering of questions & options
   const orderedSections = useMemo(() => {

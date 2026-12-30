@@ -5,6 +5,10 @@ import {
   gradeQuestion,
   gradeSubmission,
 } from '../src/utils/grading.ts';
+import {
+  buildSayarLogExportPayload,
+  generateSyncKey,
+} from '../src/services/sayarlogSync.ts';
 import type { AnswerValue, Submission, Test } from '../src/types/sayarcheck.ts';
 
 const sampleTest: Test = {
@@ -240,4 +244,38 @@ assert.equal(fullyGraded.skillBreakdown.speaking.earned, 4);
 assert.equal(fullyGraded.skillBreakdown.writing.earned, 8);
 assert.equal(fullyGraded.percentage, Math.round((35 / 38) * 100));
 
-console.log('✅ All SayarCheck Phase 1 + Phase 2 grading tests passed!');
+// 10. Phase 4 SayarLog sync key generation
+const keyA = generateSyncKey();
+const keyB = generateSyncKey();
+assert.match(keyA, /^sck_live_[a-f0-9]{32}$/);
+assert.match(keyB, /^sck_live_[a-f0-9]{32}$/);
+assert.notEqual(keyA, keyB);
+
+// 11. Phase 4 SayarLog export payload schema
+const gradedSubmission: Submission = {
+  ...fullyGraded,
+  studentRef: 'stu_123',
+};
+const payload = buildSayarLogExportPayload(sampleTest, [gradedSubmission]);
+assert.equal(payload.examId, 't1');
+assert.equal(payload.shareCode, 'TST001');
+assert.match(payload.shareUrl, /\/t\/TST001$/);
+assert.equal(payload.title, 'Unit Test Sample');
+assert.equal(payload.mode, 'exam');
+assert.equal(payload.results.length, 1);
+assert.deepEqual(payload.results[0], {
+  studentRef: 'stu_123',
+  studentName: 'Test Student',
+  score: 35,
+  totalPossibleScore: 38,
+  percentage: Math.round((35 / 38) * 100),
+  skillBreakdown: fullyGraded.skillBreakdown,
+  status: 'graded',
+  submittedAt: fullyGraded.submittedAt,
+});
+
+// Missing student ref is exported as null for clean SayarLog matching
+const noRefPayload = buildSayarLogExportPayload(sampleTest, [submission]);
+assert.equal(noRefPayload.results[0].studentRef, null);
+
+console.log('✅ All SayarCheck Phase 1 + Phase 2 + Phase 4 integration tests passed!');

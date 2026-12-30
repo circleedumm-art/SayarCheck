@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   User,
   FlaskConical,
@@ -6,15 +7,240 @@ import {
   Database,
   CheckCircle2,
   Sparkles,
+  Palette,
+  Eye,
+  EyeOff,
+  Copy,
+  KeyRound,
+  Webhook,
+  FileJson,
+  X,
+  Loader2,
+  AlertCircle,
+  ShieldCheck,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { resetDemoData } from '../services/storage';
+import { THEMES, useTheme } from '../context/ThemeContext';
+import {
+  getIntegrationConfig,
+  listSubmissionsForTest,
+  listTests,
+  resetDemoData,
+  saveIntegrationConfig,
+} from '../services/storage';
+import {
+  buildSayarLogExportPayload,
+  generateSyncKey,
+  type SayarLogExportPayload,
+} from '../services/sayarlogSync';
+import type { IntegrationConfig, Test } from '../types/sayarcheck';
+
+function createDefaultIntegrationConfig(): IntegrationConfig {
+  return {
+    enabled: false,
+    syncKey: '',
+    syncKeyCreatedAt: '',
+    webhookUrl: '',
+    autoSyncScores: true,
+  };
+}
+
+function Toggle({
+  checked,
+  onChange,
+  disabled = false,
+  label,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  disabled?: boolean;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sc-primary)]/35"
+      style={{
+        backgroundColor: checked
+          ? 'var(--sc-primary)'
+          : 'color-mix(in srgb, var(--sc-ink) 18%, transparent)',
+      }}
+    >
+      <span
+        className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+          checked ? 'translate-x-[22px]' : 'translate-x-0.5'
+        }`}
+      />
+    </button>
+  );
+}
+
+function formatSyncKey(key: string): string {
+  if (key.length <= 13) return key;
+  return `${key.slice(0, 13)}${'•'.repeat(12)}${key.slice(-4)}`;
+}
 
 export function SettingsPage() {
   const { user, firebaseReady, isDemo } = useAuth();
   const { toast } = useToast();
+  const {
+    theme,
+    setTheme,
+    festivalEnabled,
+    setFestivalEnabled,
+    motionEnabled,
+    setMotionEnabled,
+  } = useTheme();
+
+  const [config, setConfig] = useState<IntegrationConfig>(
+    createDefaultIntegrationConfig
+  );
+  const [configLoaded, setConfigLoaded] = useState(false);
+  const [showSyncKey, setShowSyncKey] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewPayload, setPreviewPayload] =
+    useState<SayarLogExportPayload | null>(null);
+  const [previewTest, setPreviewTest] = useState<Test | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    getIntegrationConfig(user.uid, isDemo)
+      .then((stored) => {
+        if (!active) return;
+        if (stored) {
+          setConfig({
+            ...createDefaultIntegrationConfig(),
+            ...stored,
+          });
+        }
+        setConfigLoaded(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setConfigLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user, isDemo]);
+
+  useEffect(() => {
+    if (!showPreview || !user) return;
+    let active = true;
+
+    const loadPreview = async () => {
+      setPreviewLoading(true);
+      setPreviewError(null);
+      try {
+        const tests = await listTests(user.uid, isDemo);
+        if (!active) return;
+        if (tests.length === 0) {
+          setPreviewTest(null);
+          setPreviewPayload(null);
+          return;
+        }
+        const latest = tests[0];
+        const submissions = await listSubmissionsForTest(latest.id, isDemo);
+        if (!active) return;
+        setPreviewTest(latest);
+        setPreviewPayload(buildSayarLogExportPayload(latest, submissions));
+      } catch {
+        if (!active) return;
+        setPreviewError('Could not load a preview payload from your saved tests.');
+      } finally {
+        if (active) setPreviewLoading(false);
+      }
+    };
+
+    void loadPreview();
+    return () => {
+      active = false;
+    };
+  }, [showPreview, user, isDemo]);
+
+  const persistConfig = async (next: IntegrationConfig) => {
+    setConfig(next);
+    if (!user) return;
+    try {
+      await saveIntegrationConfig(user.uid, next, isDemo);
+    } catch {
+      toast('Could not save SayarLog integration settings');
+    }
+  };
+
+  const handleToggleIntegration = (nextEnabled: boolean) => {
+    const next: IntegrationConfig = { ...config, enabled: nextEnabled };
+    if (nextEnabled && !next.syncKey) {
+      next.syncKey = generateSyncKey();
+      next.syncKeyCreatedAt = new Date().toISOString();
+      setShowSyncKey(true);
+    }
+    void persistConfig(next);
+    toast(
+      nextEnabled
+        ? 'SayarLog integration enabled'
+        : 'SayarLog integration disabled'
+    );
+  };
+
+  const handleGenerateSyncKey = () => {
+    const next: IntegrationConfig = {
+      ...config,
+      syncKey: generateSyncKey(),
+      syncKeyCreatedAt: new Date().toISOString(),
+    };
+    void persistConfig(next);
+    setShowSyncKey(true);
+    toast(
+      config.syncKey
+        ? 'New SayarLog sync key generated'
+        : 'SayarLog sync key generated'
+    );
+  };
+
+  const handleCopySyncKey = async () => {
+    if (!config.syncKey) return;
+    try {
+      await navigator.clipboard.writeText(config.syncKey);
+      toast('SayarLog sync key copied');
+    } catch {
+      toast('Unable to copy sync key — clipboard access was blocked');
+    }
+  };
+
+  const handleWebhookChange = (value: string) => {
+    setConfig((prev) => ({ ...prev, webhookUrl: value }));
+  };
+
+  const handleWebhookBlur = () => {
+    const trimmed = config.webhookUrl?.trim();
+    if ((trimmed || '') === (config.webhookUrl || '').trim()) {
+      void persistConfig({
+        ...config,
+        webhookUrl: trimmed || undefined,
+      });
+    }
+  };
+
+  const handleCopyPreview = async () => {
+    if (!previewPayload) return;
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(previewPayload, null, 2));
+      toast('Preview JSON copied');
+    } catch {
+      toast('Unable to copy JSON — clipboard access was blocked');
+    }
+  };
 
   const handleResetDemo = () => {
     const confirmed = window.confirm(
@@ -25,93 +251,381 @@ export function SettingsPage() {
     toast('Demo data reset to defaults');
   };
 
+  const syncKeyDisplay = config.syncKey
+    ? showSyncKey
+      ? config.syncKey
+      : formatSyncKey(config.syncKey)
+    : '';
+
   return (
     <AppShell>
-      <div className="max-w-3xl animate-fade-in-up">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1E2028]">
+      <div className="max-w-4xl animate-fade-in-up">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight sc-ink">
           Settings
         </h1>
-        <p className="mt-1 text-sm text-[#575B66]">
-          Manage your teacher profile, storage mode, and future integrations.
+        <p className="mt-1 text-sm sc-muted">
+          Personalize the workspace, manage your profile, and connect SayarLog.
         </p>
 
-        {/* Teacher Profile */}
-        <section className="glass-card mt-6 rounded-3xl p-6">
-          <div className="flex items-center gap-4">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-gradient text-white font-bold text-xl shadow-sm">
-              {user?.displayName?.charAt(0).toUpperCase() || <User className="h-6 w-6" />}
+        {/* Appearance */}
+        <section className="mt-7">
+          <div className="mb-3 flex items-center gap-2 px-1">
+            <Palette className="h-4 w-4 text-[var(--sc-primary)]" />
+            <h2 className="text-xs font-bold uppercase tracking-wider sc-muted">
+              Appearance
+            </h2>
+          </div>
+
+          <div className="glass-card rounded-3xl p-5 sm:p-6 space-y-5">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold sc-ink">Workspace Theme</h3>
+                  <p className="mt-0.5 text-xs sc-muted">
+                    Pick one of five split-complementary moods. Changes apply instantly
+                    across the portal.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {THEMES.map((item) => {
+                  const selected = theme === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setTheme(item.id)}
+                      aria-pressed={selected}
+                      className={`spring-card rounded-2xl border p-3.5 text-left cursor-pointer ${
+                        selected ? 'ring-2 ring-[var(--sc-primary)]/20' : ''
+                      }`}
+                      style={{
+                        borderColor: selected
+                          ? 'var(--sc-primary)'
+                          : 'var(--sc-border)',
+                        background: selected
+                          ? 'var(--sc-surface-tint)'
+                          : 'var(--sc-surface-soft)',
+                      }}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-bold sc-ink">{item.name}</p>
+                          <p className="text-[11px] sc-muted">{item.nameMy}</p>
+                        </div>
+                        <span
+                          className="rounded-full border px-2 py-0.5 text-[10px] font-semibold sc-muted"
+                          style={{ borderColor: 'var(--sc-border)' }}
+                        >
+                          {item.scheme === 'dark' ? 'Dark' : 'Light'}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 flex items-center gap-1.5">
+                        {[
+                          item.swatches.canvas,
+                          item.swatches.surface,
+                          item.swatches.primary,
+                          item.swatches.accent,
+                          item.swatches.complement,
+                          item.swatches.ink,
+                        ].map((color, idx) => (
+                          <span
+                            key={`${item.id}-${idx}`}
+                            className="h-4 w-4 rounded-full border border-black/10"
+                            style={{ backgroundColor: color }}
+                          />
+                        ))}
+                      </div>
+
+                      <p className="mt-2.5 text-[11px] leading-relaxed sc-muted">
+                        {item.tagline}
+                      </p>
+
+                      {selected && (
+                        <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-[var(--sc-primary)]">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Active theme
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="flex-1 min-w-0">
-              <h2 className="text-base font-bold text-[#1E2028] truncate">
-                {user?.displayName || 'Teacher'}
-              </h2>
-              <p className="text-sm text-[#575B66] truncate">{user?.email}</p>
-              <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                {user?.isDemo ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C86D2D]/30 bg-[#F6E6D4]/85 px-2.5 py-0.5 text-xs font-semibold text-[#9A4E1A]">
-                    <FlaskConical className="h-3 w-3" />
-                    Demo Session (localStorage)
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2D6A6E]/30 bg-[#DCECEF]/85 px-2.5 py-0.5 text-xs font-semibold text-[#235457]">
-                    <CheckCircle2 className="h-3 w-3" />
-                    Firebase Authenticated
-                  </span>
+
+            <div className="border-t border-[var(--sc-border)] pt-4 space-y-4">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-sm font-bold sc-ink">Festival Overlay</h3>
+                  <p className="mt-0.5 text-xs sc-muted">
+                    Show gentle seasonal petals drifting across the workspace.
+                  </p>
+                </div>
+                <Toggle
+                  checked={festivalEnabled}
+                  onChange={setFestivalEnabled}
+                  label="Toggle Festival Overlay"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-sm font-bold sc-ink">Interface Motion</h3>
+                  <p className="mt-0.5 text-xs sc-muted">
+                    Enable springy navigation and card transitions.
+                  </p>
+                </div>
+                <Toggle
+                  checked={motionEnabled}
+                  onChange={setMotionEnabled}
+                  label="Toggle Interface Motion"
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Account & Profile */}
+        <section className="mt-7">
+          <h2 className="text-xs font-bold uppercase tracking-wider sc-muted mb-3 px-1">
+            Account &amp; Profile
+          </h2>
+          <div className="glass-card rounded-3xl p-6">
+            <div className="flex items-center gap-4">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-gradient text-white font-bold text-xl shadow-sm">
+                {user?.displayName?.charAt(0).toUpperCase() || (
+                  <User className="h-6 w-6" />
                 )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <h2 className="text-base font-bold sc-ink truncate">
+                  {user?.displayName || 'Teacher'}
+                </h2>
+                <p className="text-sm sc-muted truncate">{user?.email}</p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  {user?.isDemo ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C86D2D]/30 bg-[#F6E6D4]/85 px-2.5 py-0.5 text-xs font-semibold text-[#9A4E1A]">
+                      <FlaskConical className="h-3 w-3" />
+                      Demo Session (localStorage)
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2D6A6E]/30 bg-[#DCECEF]/85 px-2.5 py-0.5 text-xs font-semibold text-[#235457]">
+                      <CheckCircle2 className="h-3 w-3" />
+                      Firebase Authenticated
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
         </section>
 
         {/* Connected Apps */}
-        <section className="mt-6">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#575B66] mb-3 px-1">
+        <section className="mt-7">
+          <h2 className="text-xs font-bold uppercase tracking-wider sc-muted mb-3 px-1">
             Connected Apps
           </h2>
 
-          <div className="glass-card rounded-3xl p-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="glass-card rounded-3xl p-5 sm:p-6">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
               <div className="flex items-start gap-4">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-gradient text-white shadow-sm">
                   <Link2 className="h-5.5 w-5.5" />
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-base font-bold text-[#1E2028]">SayarLog</h3>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#6E2430]/25 bg-[#6E2430]/8 px-2.5 py-0.5 text-[11px] font-semibold text-[#6E2430]">
-                      <Sparkles className="h-3 w-3" />
-                      Phase 4 Ready
+                    <h3 className="text-base font-bold sc-ink">SayarLog</h3>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                        config.enabled
+                          ? 'border-[#2D6A6E]/30 bg-[#DCECEF]/80 text-[#235457]'
+                          : 'border-[var(--sc-border)] text-[var(--sc-muted)]'
+                      }`}
+                    >
+                      {config.enabled ? (
+                        <>
+                          <CheckCircle2 className="h-3 w-3" />
+                          Sync Active
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="h-3 w-3" />
+                          Optional Integration
+                        </>
+                      )}
                     </span>
                   </div>
-                  <p className="mt-1 text-sm text-[#575B66] max-w-lg leading-relaxed">
-                    Optional integration — Connect your SayarLog account to sync exam
-                    links and auto-update student scores.
-                  </p>
-                  <p className="mt-2 text-xs text-[#575B66]/80">
-                    Submission records already include an optional{' '}
-                    <code className="rounded bg-[#1E2028]/8 px-1.5 py-0.5 text-[#1E2028]">
-                      studentRef
+                  <p className="mt-1 text-sm sc-muted max-w-lg leading-relaxed">
+                    Sync exam links and student scores into SayarLog. Every result carries
+                    the student reference from{' '}
+                    <code className="rounded bg-[#1E2028]/8 px-1.5 py-0.5 text-[11px] sc-ink">
+                      ?studentRef=
                     </code>{' '}
-                    field for seamless syncing.
+                    links.
                   </p>
                 </div>
               </div>
 
-              <button
-                type="button"
-                disabled
-                className="shrink-0 rounded-full border border-[#1E2028]/12 bg-[#1E2028]/6 px-4 py-2 text-xs font-semibold text-[#575B66] cursor-not-allowed"
-              >
-                Coming in Phase 4
-              </button>
+              <div className="flex items-center gap-3 shrink-0 sm:pt-1">
+                <span className="text-xs font-semibold sc-muted">Enable Sync</span>
+                <Toggle
+                  checked={config.enabled}
+                  onChange={handleToggleIntegration}
+                  label="Enable SayarLog Sync"
+                />
+              </div>
+            </div>
+
+            <div
+              className={`mt-5 border-t border-[var(--sc-border)] pt-5 space-y-5 transition-opacity ${
+                config.enabled ? '' : 'opacity-65'
+              }`}
+            >
+              {/* Sync Key */}
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <KeyRound className="h-4 w-4 text-[var(--sc-primary)]" />
+                    <h4 className="text-sm font-bold sc-ink">Sync Key</h4>
+                  </div>
+                  {config.syncKeyCreatedAt && (
+                    <span className="text-[11px] sc-muted">
+                      Created{' '}
+                      {new Date(config.syncKeyCreatedAt).toLocaleDateString(undefined, {
+                        year: 'numeric',
+                        month: 'short',
+                        day: 'numeric',
+                      })}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-xs sc-muted">
+                  Paste this key into SayarLog to authorize score syncs for this
+                  workspace.
+                </p>
+
+                {config.syncKey ? (
+                  <div className="mt-3 flex flex-col md:flex-row gap-2">
+                    <div className="flex-1 min-w-0 rounded-xl border border-[var(--sc-border)] bg-[var(--sc-surface-soft)] px-3.5 py-2.5 font-mono text-xs sc-ink overflow-x-auto whitespace-nowrap">
+                      {syncKeyDisplay}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowSyncKey((prev) => !prev)}
+                        className="glass-pill inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold sc-ink hover:text-[var(--sc-primary)] cursor-pointer"
+                      >
+                        {showSyncKey ? (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
+                        {showSyncKey ? 'Hide' : 'Reveal'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopySyncKey()}
+                        className="glass-pill inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold sc-ink hover:text-[var(--sc-primary)] cursor-pointer"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        Copy
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleGenerateSyncKey}
+                        className="glass-pill inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold sc-ink hover:text-[var(--sc-primary)] cursor-pointer"
+                      >
+                        <RefreshCcw className="h-3.5 w-3.5" />
+                        Regenerate
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleGenerateSyncKey}
+                    className="btn-brand mt-3 inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold cursor-pointer"
+                  >
+                    <KeyRound className="h-3.5 w-3.5" />
+                    Generate Sync Key
+                  </button>
+                )}
+              </div>
+
+              {/* Webhook URL */}
+              <div>
+                <label
+                  htmlFor="sayarlog-webhook"
+                  className="flex items-center gap-2 text-sm font-bold sc-ink"
+                >
+                  <Webhook className="h-4 w-4 text-[var(--sc-primary)]" />
+                  Webhook URL
+                  <span className="text-[11px] font-medium sc-muted">(optional)</span>
+                </label>
+                <p className="mt-1 text-xs sc-muted">
+                  When set, completed score payloads can be pushed to this SayarLog
+                  webhook endpoint.
+                </p>
+                <input
+                  id="sayarlog-webhook"
+                  type="url"
+                  value={config.webhookUrl ?? ''}
+                  onChange={(e) => handleWebhookChange(e.target.value)}
+                  onBlur={handleWebhookBlur}
+                  disabled={!config.enabled}
+                  placeholder="https://sayarlog.app/api/webhooks/sayarcheck"
+                  className="input-glass mt-2.5 w-full rounded-xl px-3.5 py-2.5 text-sm disabled:cursor-not-allowed"
+                />
+              </div>
+
+              {/* Auto-sync */}
+              <div className="flex items-center justify-between gap-4 rounded-2xl border border-[var(--sc-border)] bg-[var(--sc-surface-soft)] px-4 py-3">
+                <div>
+                  <h4 className="text-sm font-bold sc-ink">Auto-Sync New Scores</h4>
+                  <p className="mt-0.5 text-xs sc-muted">
+                    Automatically push newly graded submissions once SayarLog is
+                    connected.
+                  </p>
+                </div>
+                <Toggle
+                  checked={config.autoSyncScores}
+                  disabled={!config.enabled}
+                  onChange={(next) =>
+                    void persistConfig({ ...config, autoSyncScores: next })
+                  }
+                  label="Toggle Auto-Sync New Scores"
+                />
+              </div>
+
+              {/* Preview */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-[var(--sc-border)] pt-4">
+                <div className="flex items-start gap-2">
+                  <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5 text-[#2D6A6E]" />
+                  <p className="text-xs sc-muted leading-relaxed">
+                    {configLoaded
+                      ? 'Preview the exact JSON SayarLog receives for your latest test.'
+                      : 'Loading integration settings...'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPreview(true)}
+                  className="glass-pill inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold sc-ink hover:text-[var(--sc-primary)] cursor-pointer shrink-0"
+                >
+                  <FileJson className="h-3.5 w-3.5" />
+                  Preview JSON Payload
+                </button>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* Storage & Environment */}
-        <section className="mt-6">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#575B66] mb-3 px-1">
-            Storage Backend
+        {/* Data & Storage */}
+        <section className="mt-7">
+          <h2 className="text-xs font-bold uppercase tracking-wider sc-muted mb-3 px-1">
+            Data &amp; Storage
           </h2>
           <div className="glass-card rounded-3xl p-6 space-y-4">
             <div className="flex items-start gap-3">
@@ -119,29 +633,30 @@ export function SettingsPage() {
                 <Database className="h-5 w-5" />
               </div>
               <div className="flex-1">
-                <h3 className="text-sm font-bold text-[#1E2028]">
+                <h3 className="text-sm font-bold sc-ink">
                   {firebaseReady && !isDemo
                     ? 'Connected to Cloud Firestore'
                     : 'Running in Local Demo Storage'}
                 </h3>
-                <p className="mt-1 text-xs text-[#575B66] leading-relaxed">
+                <p className="mt-1 text-xs sc-muted leading-relaxed">
                   {firebaseReady
-                    ? 'Firebase environment variables are detected. Authenticated teachers persist tests and submissions directly in Firestore.'
+                    ? 'Firebase environment variables are detected. Authenticated teachers persist tests, submissions, and integration settings directly in Firestore.'
                     : 'Add VITE_FIREBASE_* keys to your .env file to switch from localStorage Demo Mode to Cloud Firestore + Firebase Auth.'}
                 </p>
               </div>
             </div>
 
             {isDemo && (
-              <div className="border-t border-[#1E2028]/8 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <p className="text-xs text-[#575B66]">
+              <div className="border-t border-[var(--sc-border)] pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs sc-muted">
                   Restore the default sample ESL tests and starter submissions (including
-                  Phase 3 Exam Mode integrity demo data).
+                  Exam Mode integrity demo data). SayarLog test exports work in Demo Mode
+                  too.
                 </p>
                 <button
                   type="button"
                   onClick={handleResetDemo}
-                  className="glass-pill inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-[#1E2028] hover:border-[#6E2430]/30 hover:text-[#6E2430] cursor-pointer shrink-0"
+                  className="glass-pill inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold sc-ink hover:text-[var(--sc-primary)] cursor-pointer shrink-0"
                 >
                   <RefreshCcw className="h-3.5 w-3.5" />
                   Reset Demo Data
@@ -151,6 +666,93 @@ export function SettingsPage() {
           </div>
         </section>
       </div>
+
+      {/* Preview JSON Payload Drawer */}
+      {showPreview && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-[#1E2028]/45 backdrop-blur-xs"
+          onClick={() => setShowPreview(false)}
+        >
+          <div
+            className="h-full w-full max-w-2xl bg-[var(--sc-surface-strong)] shadow-2xl flex flex-col overflow-hidden border-l border-[var(--sc-border)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-[var(--sc-border)] px-5 sm:px-6 py-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <FileJson className="h-5 w-5 text-[var(--sc-primary)]" />
+                  <h2 className="text-lg font-bold sc-ink">SayarLog JSON Preview</h2>
+                </div>
+                <p className="mt-1 text-xs sc-muted">
+                  {previewTest
+                    ? `${previewTest.title} · /t/${previewTest.shareCode}`
+                    : 'Latest test snapshot'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!previewPayload}
+                  onClick={() => void handleCopyPreview()}
+                  className="glass-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold sc-ink hover:text-[var(--sc-primary)] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  Copy JSON
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPreview(false)}
+                  className="rounded-full p-1.5 sc-muted hover:bg-[#1E2028]/8 hover:text-[var(--sc-ink)] cursor-pointer"
+                  aria-label="Close JSON preview"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5">
+              {previewLoading ? (
+                <div className="flex items-center justify-center gap-2 py-16 text-sm sc-muted">
+                  <Loader2 className="h-4 w-4 animate-spin text-[var(--sc-primary)]" />
+                  Building preview...
+                </div>
+              ) : previewError ? (
+                <div className="rounded-2xl border border-[#A8323E]/25 bg-[#A8323E]/6 p-4 text-sm text-[#6E2430] flex items-start gap-2">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  {previewError}
+                </div>
+              ) : previewPayload ? (
+                <pre className="rounded-2xl border border-[var(--sc-border)] bg-[var(--sc-surface-soft)] p-4 text-[11px] sm:text-xs font-mono sc-ink overflow-x-auto whitespace-pre leading-relaxed">
+                  {JSON.stringify(previewPayload, null, 2)}
+                </pre>
+              ) : (
+                <div className="rounded-2xl border border-[var(--sc-border)] bg-[var(--sc-surface-soft)] p-8 text-center">
+                  <FileJson className="mx-auto h-8 w-8 sc-muted opacity-50" />
+                  <p className="mt-3 text-sm font-semibold sc-ink">
+                    No tests available yet
+                  </p>
+                  <p className="mt-1 text-xs sc-muted">
+                    Create a test and collect a submission to preview a SayarLog payload.
+                  </p>
+                </div>
+              )}
+
+              <div className="mt-4 rounded-2xl border border-[var(--sc-border)] bg-[var(--sc-surface-soft)] p-4 text-xs sc-muted leading-relaxed">
+                <p className="font-semibold sc-ink">Student link format</p>
+                <code className="mt-1.5 block rounded-lg bg-[#1E2028]/6 px-3 py-2 font-mono text-[11px] sc-ink overflow-x-auto whitespace-nowrap">
+                  {`${typeof window !== 'undefined' ? window.location.origin : ''}/t/${
+                    previewTest?.shareCode ?? 'EXM509'
+                  }?studentRef=stu_123`}
+                </code>
+                <p className="mt-2">
+                  The <code>studentRef</code> query parameter automatically attaches to the
+                  resulting submission and appears in each exported score record.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }

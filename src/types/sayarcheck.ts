@@ -176,6 +176,15 @@ export interface TeacherProfile {
   isDemo: boolean;
 }
 
+export interface IntegrationConfig {
+  enabled: boolean;
+  syncKey: string;
+  syncKeyCreatedAt: string;
+  lastSyncedAt?: string;
+  webhookUrl?: string;
+  autoSyncScores: boolean;
+}
+
 export const ALL_SKILLS: SkillTag[] = [
   'reading',
   'listening',

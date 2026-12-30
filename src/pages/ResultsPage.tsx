@@ -6,6 +6,8 @@ import {
   XCircle,
   Clock3,
   Copy,
+  Download,
+  Share2,
   Loader2,
   Save,
   X,
@@ -36,6 +38,10 @@ import {
   listSubmissionsForTest,
   saveSubmission,
 } from '../services/storage';
+import {
+  buildSayarLogExportPayload,
+  exportResultsAsJson,
+} from '../services/sayarlogSync';
 import {
   ALL_SKILLS,
   SKILL_LABELS,
@@ -165,6 +171,32 @@ export function ResultsPage() {
     toast(`Share link copied (${test.shareCode})`);
   };
 
+  const handleCopyForSayarLog = async () => {
+    if (!test) return;
+    const payload = buildSayarLogExportPayload(test, submissions);
+    const json = JSON.stringify(payload, null, 2);
+    try {
+      await navigator.clipboard.writeText(json);
+      toast(
+        `Copied SayarLog JSON for ${submissions.length} ${
+          submissions.length === 1 ? 'submission' : 'submissions'
+        }`
+      );
+    } catch {
+      toast('Unable to copy JSON — clipboard access was blocked');
+    }
+  };
+
+  const handleExportJson = () => {
+    if (!test) return;
+    exportResultsAsJson(test, submissions);
+    toast(
+      `Exported ${submissions.length} ${
+        submissions.length === 1 ? 'result' : 'results'
+      } as JSON`
+    );
+  };
+
   if (loading) {
     return (
       <AppShell>
@@ -227,14 +259,32 @@ export function ResultsPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void handleCopyShare()}
-            className="glass-pill inline-flex items-center justify-center gap-2 rounded-full px-4.5 py-2 text-sm font-semibold text-[#1E2028] hover:border-[#6E2430]/35 hover:text-[#6E2430] cursor-pointer shrink-0"
-          >
-            <Copy className="h-4 w-4" />
-            Copy Student Link
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleCopyShare()}
+              className="glass-pill inline-flex items-center justify-center gap-2 rounded-full px-4.5 py-2 text-sm font-semibold text-[#1E2028] hover:border-[#6E2430]/35 hover:text-[#6E2430] cursor-pointer"
+            >
+              <Copy className="h-4 w-4" />
+              Copy Student Link
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCopyForSayarLog()}
+              className="glass-pill inline-flex items-center justify-center gap-2 rounded-full px-4.5 py-2 text-sm font-semibold text-[#1E2028] hover:border-[#6E2430]/35 hover:text-[#6E2430] cursor-pointer"
+            >
+              <Share2 className="h-4 w-4" />
+              Copy for SayarLog
+            </button>
+            <button
+              type="button"
+              onClick={handleExportJson}
+              className="btn-brand inline-flex items-center justify-center gap-2 rounded-full px-4.5 py-2 text-sm font-semibold cursor-pointer"
+            >
+              <Download className="h-4 w-4" />
+              Export JSON
+            </button>
+          </div>
         </div>
 
         {/* Mini Stats */}
