@@ -168,10 +168,16 @@ export interface Submission {
   submittedAt: string;
 }
 
+export type TeacherGender = 'male' | 'female';
+
 export interface TeacherProfile {
   uid: string;
   email: string;
+  /** Teacher's display name; also exposed as `name` for compatibility. */
   displayName: string;
+  name?: string;
+  age?: number;
+  gender?: TeacherGender;
   photoURL?: string;
   isDemo: boolean;
 }

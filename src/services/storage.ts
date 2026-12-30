@@ -19,6 +19,7 @@ import type {
   AnswerValue,
   IntegrationConfig,
   Submission,
+  TeacherProfile,
   Test,
 } from '../types/sayarcheck';
 
@@ -26,9 +27,14 @@ const TESTS_KEY = 'sayarcheck_demo_tests_v1';
 const SUBMISSIONS_KEY = 'sayarcheck_demo_submissions_v1';
 const SEEDED_KEY = 'sayarcheck_demo_seeded_v1';
 const INTEGRATION_KEY_PREFIX = 'sayarcheck_demo_integration_';
+const PROFILE_KEY_PREFIX = 'sayarcheck_demo_profile_';
 
 function getIntegrationStorageKey(ownerId: string): string {
   return `${INTEGRATION_KEY_PREFIX}${ownerId || 'demo'}_v1`;
+}
+
+function getProfileStorageKey(uid: string): string {
+  return `${PROFILE_KEY_PREFIX}${uid || 'demo'}_v1`;
 }
 
 function readJson<T>(key: string, fallback: T): T {
@@ -339,6 +345,48 @@ export function clearStudentDraft(shareCode: string): void {
   } catch {
     // ignore
   }
+}
+
+export async function getTeacherProfile(
+  uid: string,
+  useDemo: boolean
+): Promise<Partial<TeacherProfile> | null> {
+  if (shouldUseFirestore(useDemo) && db) {
+    const snap = await getDoc(doc(db, 'users', uid));
+    return snap.exists() ? (snap.data() as Partial<TeacherProfile>) : null;
+  }
+  if (typeof window === 'undefined') return null;
+  return readJson<Partial<TeacherProfile> | null>(getProfileStorageKey(uid), null);
+}
+
+export async function saveTeacherProfile(
+  profile: TeacherProfile,
+  useDemo: boolean
+): Promise<TeacherProfile> {
+  // Keep the unified displayName/name fields in sync for backward compatibility,
+  // and omit undefined optional fields so Firestore accepts the document.
+  const displayName = (profile.displayName || profile.name || '').trim();
+  const normalized: TeacherProfile = {
+    uid: profile.uid,
+    email: profile.email,
+    displayName,
+    name: displayName,
+    isDemo: profile.isDemo,
+  };
+  if (profile.photoURL) normalized.photoURL = profile.photoURL;
+  if (typeof profile.age === 'number' && Number.isFinite(profile.age)) {
+    normalized.age = profile.age;
+  }
+  if (profile.gender === 'male' || profile.gender === 'female') {
+    normalized.gender = profile.gender;
+  }
+
+  if (shouldUseFirestore(useDemo) && db) {
+    await setDoc(doc(db, 'users', normalized.uid), normalized, { merge: true });
+    return normalized;
+  }
+  writeJson(getProfileStorageKey(normalized.uid), normalized);
+  return normalized;
 }
 
 export async function getIntegrationConfig(

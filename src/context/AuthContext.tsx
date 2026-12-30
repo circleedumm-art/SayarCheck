@@ -11,11 +11,15 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
-  updateProfile,
+  updateProfile as updateFirebaseProfile,
 } from 'firebase/auth';
 import { auth, googleProvider, isFirebaseConfigured } from '../lib/firebase';
 import { DEMO_OWNER_ID } from '../data/seedData';
-import { ensureDemoSeeded } from '../services/storage';
+import {
+  ensureDemoSeeded,
+  getTeacherProfile,
+  saveTeacherProfile,
+} from '../services/storage';
 import type { TeacherProfile } from '../types/sayarcheck';
 
 const DEMO_SESSION_KEY = 'sayarcheck_demo_session_v1';
@@ -27,6 +31,10 @@ const DEMO_TEACHER: TeacherProfile = {
   isDemo: true,
 };
 
+export type TeacherProfileUpdate = Partial<
+  Pick<TeacherProfile, 'displayName' | 'age' | 'gender'>
+>;
+
 interface AuthContextValue {
   user: TeacherProfile | null;
   loading: boolean;
@@ -37,6 +45,24 @@ interface AuthContextValue {
   signUpWithEmail: (name: string, email: string, password: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
+  updateTeacherProfile: (updates: TeacherProfileUpdate) => Promise<TeacherProfile | null>;
+}
+
+function mergeStoredProfile(
+  base: TeacherProfile,
+  stored: Partial<TeacherProfile> | null
+): TeacherProfile {
+  if (!stored) return base;
+  const displayName = stored.displayName || stored.name || base.displayName;
+  return {
+    ...base,
+    ...stored,
+    displayName,
+    name: displayName,
+    age: typeof stored.age === 'number' ? stored.age : base.age,
+    gender: stored.gender === 'male' || stored.gender === 'female' ? stored.gender : base.gender,
+    isDemo: base.isDemo,
+  };
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -46,12 +72,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     const hasDemoSession = localStorage.getItem(DEMO_SESSION_KEY) === 'true';
     if (hasDemoSession) {
       ensureDemoSeeded();
       setUser(DEMO_TEACHER);
       setLoading(false);
-      return;
+      getTeacherProfile(DEMO_OWNER_ID, true)
+        .then((stored) => {
+          if (!active || !stored) return;
+          setUser((prev) => (prev ? mergeStoredProfile(prev, stored) : prev));
+        })
+        .catch(() => {
+          // Keep the default demo teacher profile when storage is unavailable.
+        });
+      return () => {
+        active = false;
+      };
     }
 
     if (!isFirebaseConfigured || !auth) {
@@ -61,20 +98,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
       if (fbUser) {
-        setUser({
+        const base: TeacherProfile = {
           uid: fbUser.uid,
           email: fbUser.email ?? '',
           displayName: fbUser.displayName || fbUser.email?.split('@')[0] || 'Teacher',
           photoURL: fbUser.photoURL ?? undefined,
           isDemo: false,
-        });
+        };
+        setUser(base);
+        setLoading(false);
+        getTeacherProfile(base.uid, false)
+          .then((stored) => {
+            if (!active || !stored) return;
+            setUser((prev) =>
+              prev && prev.uid === base.uid ? mergeStoredProfile(prev, stored) : prev
+            );
+          })
+          .catch(() => {
+            // Fall back to the Firebase Auth profile if Firestore is unreachable.
+          });
       } else {
         setUser(null);
+        setLoading(false);
       }
-      setLoading(false);
     });
 
-    return () => unsubscribe();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   const enterDemoMode = () => {
@@ -102,11 +154,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem(DEMO_SESSION_KEY);
     const cred = await createUserWithEmailAndPassword(auth, email, password);
     if (name.trim()) {
-      await updateProfile(cred.user, { displayName: name.trim() });
+      await updateFirebaseProfile(cred.user, { displayName: name.trim() });
       setUser({
         uid: cred.user.uid,
         email: cred.user.email ?? email,
         displayName: name.trim(),
+        name: name.trim(),
         photoURL: cred.user.photoURL ?? undefined,
         isDemo: false,
       });
@@ -136,6 +189,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   };
 
+  const updateTeacherProfile = async (
+    updates: TeacherProfileUpdate
+  ): Promise<TeacherProfile | null> => {
+    if (!user) return null;
+    const displayName = (updates.displayName ?? user.displayName ?? '').trim();
+    const next: TeacherProfile = {
+      ...user,
+      ...updates,
+      displayName: displayName || user.displayName,
+      name: displayName || user.displayName,
+    };
+    const saved = await saveTeacherProfile(next, Boolean(user.isDemo));
+    setUser(saved);
+
+    if (
+      !saved.isDemo &&
+      auth?.currentUser &&
+      saved.displayName &&
+      saved.displayName !== auth.currentUser.displayName
+    ) {
+      try {
+        await updateFirebaseProfile(auth.currentUser, {
+          displayName: saved.displayName,
+        });
+      } catch {
+        // Profile is still persisted in Firestore even if Auth update fails.
+      }
+    }
+    return saved;
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -148,6 +232,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signUpWithEmail,
         signInWithGoogle,
         signOut,
+        updateTeacherProfile,
       }}
     >
       {children}

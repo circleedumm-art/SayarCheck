@@ -10,6 +10,10 @@ import {
   generateSyncKey,
 } from '../src/services/sayarlogSync.ts';
 import { toMyanmarDigits } from '../src/utils/myanmarDigits.ts';
+import {
+  formatTeacherGreeting,
+  getTeacherHonorific,
+} from '../src/utils/honorific.ts';
 import type { AnswerValue, Submission, Test } from '../src/types/sayarcheck.ts';
 
 const sampleTest: Test = {
@@ -285,4 +289,30 @@ assert.equal(toMyanmarDigits(1234567890), '၁၂၃၄၅၆၇၈၉၀');
 assert.equal(toMyanmarDigits('Score 87% · 3/10'), 'Score ၈၇% · ၃/၁၀');
 assert.equal(toMyanmarDigits('No digits here'), 'No digits here');
 
-console.log('✅ All SayarCheck Phase 1 + Phase 2 + Phase 4 + Phase 5 integration tests passed!');
+// 13. Teacher honorifics & profile greetings
+assert.deepEqual(getTeacherHonorific('male'), { en: 'Sayar', my: 'ဆရာ' });
+assert.deepEqual(getTeacherHonorific(), { en: 'Sayar', my: 'ဆရာ' });
+assert.deepEqual(getTeacherHonorific('female'), { en: 'Sayarma', my: 'ဆရာမ' });
+
+assert.equal(
+  formatTeacherGreeting({ displayName: 'Peter', gender: 'male' }, 'en'),
+  'Mingalabar, Sayar Peter!'
+);
+assert.equal(
+  formatTeacherGreeting({ displayName: '', gender: 'female' }, 'en'),
+  'Mingalabar, Sayarma!'
+);
+assert.equal(
+  formatTeacherGreeting({ displayName: 'Peter', gender: 'male' }, 'my'),
+  'မင်္ဂလာပါ ဆရာ Peter!'
+);
+assert.equal(
+  formatTeacherGreeting({ displayName: '', gender: 'female' }, 'my'),
+  'မင်္ဂလာပါ ဆရာမ!'
+);
+assert.equal(
+  formatTeacherGreeting({ displayName: 'Sayar Demo Teacher', gender: 'male' }, 'en'),
+  'Mingalabar, Sayar Demo!'
+);
+
+console.log('✅ All SayarCheck Phase 1 + Phase 2 + Phase 4 + Phase 5 + Profile integration tests passed!');

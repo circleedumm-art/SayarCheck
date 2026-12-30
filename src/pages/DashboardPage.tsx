@@ -27,33 +27,39 @@ import {
   listTests,
 } from '../services/storage';
 import { flattenQuestions, formatRelativeDate } from '../utils/grading';
-import type { Submission, Test, TestMode } from '../types/sayarcheck';
+import { formatTeacherGreeting } from '../utils/honorific';
+import type { Submission, TeacherProfile, Test, TestMode } from '../types/sayarcheck';
 
 type FilterMode = 'all' | TestMode;
 
-function getWarmGreeting(date: Date = new Date()): {
+function getWarmGreeting(
+  date: Date = new Date(),
+  profile?: Partial<TeacherProfile> | null
+): {
   en: string;
   my: string;
   sub: string;
 } {
+  const en = formatTeacherGreeting(profile, 'en');
+  const my = formatTeacherGreeting(profile, 'my');
   const hour = date.getHours();
   if (hour < 12) {
     return {
-      en: 'Mingalabar, Sayar!',
-      my: 'မင်္ဂလာပါ ဆရာ!',
+      en,
+      my,
       sub: 'A bright morning for shaping curious minds.',
     };
   }
   if (hour < 17) {
     return {
-      en: 'Mingalabar, Sayar!',
-      my: 'မင်္ဂလာပါ ဆရာ!',
+      en,
+      my,
       sub: 'Wishing you a calm and productive afternoon of teaching.',
     };
   }
   return {
-    en: 'Mingalabar, Sayar!',
-    my: 'မင်္ဂလာပါ ဆရာ!',
+    en,
+    my,
     sub: 'Warm evening greetings — your students’ progress awaits.',
   };
 }
@@ -61,7 +67,10 @@ function getWarmGreeting(date: Date = new Date()): {
 export function DashboardPage() {
   const { user, isDemo } = useAuth();
   const { toast } = useToast();
-  const greeting = useMemo(() => getWarmGreeting(), []);
+  const greeting = useMemo(
+    () => getWarmGreeting(new Date(), user),
+    [user]
+  );
 
   const [tests, setTests] = useState<Test[]>([]);
   const [submissions, setSubmissions] = useState<Submission[]>([]);

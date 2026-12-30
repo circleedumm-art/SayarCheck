@@ -68,6 +68,7 @@ import {
   testRequiresManualReview,
   type CefrReadinessBand,
 } from '../utils/grading';
+import { getTeacherHonorific } from '../utils/honorific';
 
 const EVENT_LABELS: Record<IntegrityEventType, string> = {
   tab_switch: 'Tab Switched',
@@ -85,8 +86,9 @@ const READINESS_STYLES: Record<CefrReadinessBand, string> = {
 
 export function ResultsPage() {
   const { testId } = useParams<{ testId: string }>();
-  const { isDemo } = useAuth();
+  const { user, isDemo } = useAuth();
   const { toast } = useToast();
+  const honorific = getTeacherHonorific(user?.gender);
 
   const [test, setTest] = useState<Test | null>(null);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
@@ -438,6 +440,10 @@ export function ResultsPage() {
                 <Logo size="md" />
                 <div className="text-right text-xs text-[#575B66]">
                   <p className="font-bold text-[#1E2028]">Student Assessment Report</p>
+                  <p>
+                    {honorific.en}
+                    {user?.displayName ? ` · ${user.displayName}` : ''}
+                  </p>
                   <p>{test.title} · Code: {test.shareCode}</p>
                 </div>
               </div>

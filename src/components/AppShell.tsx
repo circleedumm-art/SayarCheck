@@ -15,6 +15,7 @@ import {
 import { Logo } from './Logo';
 import { useAuth } from '../context/AuthContext';
 import { THEMES, useTheme } from '../context/ThemeContext';
+import { getTeacherHonorific } from '../utils/honorific';
 
 interface AppShellProps {
   children: ReactNode;
@@ -39,6 +40,7 @@ export function AppShell({ children }: AppShellProps) {
   const modeLabel =
     colorMode === 'system' ? 'System' : isDark ? 'Dark' : 'Light';
   const nextModeLabel = isDark ? 'Light' : 'Dark';
+  const honorific = getTeacherHonorific(user?.gender);
 
   const navItems = [
     { to: '/dashboard', label: 'Dashboard', shortLabel: 'Dashboard', icon: LayoutDashboard },
@@ -130,10 +132,11 @@ export function AppShell({ children }: AppShellProps) {
 
             <div className="flex items-center gap-2.5 border-l pl-2.5 sm:pl-3" style={{ borderColor: 'var(--sc-border)' }}>
               <div className="hidden sm:flex flex-col items-end leading-tight">
-                <span className="text-xs font-semibold sc-ink max-w-[130px] truncate">
-                  {user?.displayName || 'Teacher'}
+                <span className="text-xs font-semibold sc-ink max-w-[150px] truncate">
+                  {honorific.en}
+                  {user?.displayName ? ` · ${user.displayName}` : ''}
                 </span>
-                <span className="text-[11px] sc-muted max-w-[130px] truncate">
+                <span className="text-[11px] sc-muted max-w-[150px] truncate">
                   {user?.email}
                 </span>
               </div>

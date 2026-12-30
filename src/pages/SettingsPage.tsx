@@ -22,6 +22,7 @@ import {
   Moon,
   Monitor,
   Languages,
+  Save,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell';
 import { useAuth } from '../context/AuthContext';
@@ -44,7 +45,15 @@ import {
   generateSyncKey,
   type SayarLogExportPayload,
 } from '../services/sayarlogSync';
-import type { IntegrationConfig, Test } from '../types/sayarcheck';
+import type {
+  IntegrationConfig,
+  TeacherGender,
+  Test,
+} from '../types/sayarcheck';
+import {
+  formatTeacherGreeting,
+  getTeacherHonorific,
+} from '../utils/honorific';
 
 function createDefaultIntegrationConfig(): IntegrationConfig {
   return {
@@ -97,7 +106,7 @@ function formatSyncKey(key: string): string {
 }
 
 export function SettingsPage() {
-  const { user, firebaseReady, isDemo } = useAuth();
+  const { user, firebaseReady, isDemo, updateTeacherProfile } = useAuth();
   const { toast } = useToast();
   const {
     theme,
@@ -142,6 +151,80 @@ export function SettingsPage() {
   const [previewPayload, setPreviewPayload] =
     useState<SayarLogExportPayload | null>(null);
   const [previewTest, setPreviewTest] = useState<Test | null>(null);
+
+  const [profileName, setProfileName] = useState('');
+  const [profileAge, setProfileAge] = useState('');
+  const [profileGender, setProfileGender] = useState<TeacherGender>('male');
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    setProfileName(user.displayName || user.name || '');
+    setProfileAge(typeof user.age === 'number' ? String(user.age) : '');
+    setProfileGender(user.gender === 'female' ? 'female' : 'male');
+  }, [user?.uid, user?.displayName, user?.name, user?.age, user?.gender]);
+
+  const genderOptions: {
+    value: TeacherGender;
+    label: string;
+    en: string;
+    my: string;
+  }[] = [
+    { value: 'male', label: 'Male', en: 'Sayar', my: 'ဆရာ' },
+    { value: 'female', label: 'Female', en: 'Sayarma', my: 'ဆရာမ' },
+  ];
+
+  const handleSaveProfile = async () => {
+    if (!user) return;
+    setProfileError(null);
+
+    const trimmedName = profileName.trim();
+    if (!trimmedName) {
+      setProfileError('Please enter your name.');
+      toast('Please enter your name', 'error');
+      return;
+    }
+
+    const ageText = profileAge.trim();
+    let ageValue: number | undefined;
+    if (ageText !== '') {
+      const parsed = Number(ageText);
+      if (!Number.isInteger(parsed) || parsed < 16 || parsed > 100) {
+        setProfileError('Age must be a whole number between 16 and 100.');
+        toast('Age must be between 16 and 100', 'error');
+        return;
+      }
+      ageValue = parsed;
+    }
+
+    setSavingProfile(true);
+    try {
+      const saved = await updateTeacherProfile({
+        displayName: trimmedName,
+        age: ageValue,
+        gender: profileGender,
+      });
+      if (saved) {
+        setProfileName(saved.displayName);
+        setProfileAge(typeof saved.age === 'number' ? String(saved.age) : '');
+        setProfileGender(saved.gender === 'female' ? 'female' : 'male');
+        toast(`Profile saved — ${formatTeacherGreeting(saved, 'en')}`);
+      } else {
+        toast('Could not save profile', 'error');
+      }
+    } catch {
+      setProfileError('Could not save your profile. Please try again.');
+      toast('Could not save profile', 'error');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const previewHonorific = getTeacherHonorific(profileGender);
+  const previewProfile = { displayName: profileName, gender: profileGender };
+  const previewGreetingEn = formatTeacherGreeting(previewProfile, 'en');
+  const previewGreetingMy = formatTeacherGreeting(previewProfile, 'my');
 
   useEffect(() => {
     if (!user) return;
@@ -538,19 +621,22 @@ export function SettingsPage() {
           <h2 className="text-xs font-bold uppercase tracking-wider sc-muted mb-3 px-1">
             Account &amp; Profile
           </h2>
-          <div className="glass-card rounded-3xl p-6">
+          <div className="glass-card rounded-3xl p-5 sm:p-6">
             <div className="flex items-center gap-4">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-gradient text-white font-bold text-xl shadow-sm">
-                {user?.displayName?.charAt(0).toUpperCase() || (
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-gradient text-white font-bold text-xl shadow-sm">
+                {profileName.trim().charAt(0).toUpperCase() || (
                   <User className="h-6 w-6" />
                 )}
               </div>
               <div className="flex-1 min-w-0">
                 <h2 className="text-base font-bold sc-ink truncate">
-                  {user?.displayName || 'Teacher'}
+                  {profileName.trim() || 'Teacher'}
                 </h2>
                 <p className="text-sm sc-muted truncate">{user?.email}</p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--sc-primary)]/30 bg-[var(--sc-surface-tint)] px-2.5 py-0.5 text-xs font-semibold sc-ink">
+                    {previewHonorific.en} · {previewHonorific.my}
+                  </span>
                   {user?.isDemo ? (
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C86D2D]/30 bg-[#F6E6D4]/85 px-2.5 py-0.5 text-xs font-semibold text-[#9A4E1A]">
                       <FlaskConical className="h-3 w-3" />
@@ -563,6 +649,135 @@ export function SettingsPage() {
                     </span>
                   )}
                 </div>
+              </div>
+            </div>
+
+            <div className="mt-5 space-y-4 border-t border-[var(--sc-border)] pt-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label htmlFor="teacher-profile-name" className="block">
+                  <span className="text-xs font-bold uppercase tracking-wider sc-muted">
+                    Name
+                  </span>
+                  <input
+                    id="teacher-profile-name"
+                    type="text"
+                    value={profileName}
+                    onChange={(e) => {
+                      setProfileName(e.target.value);
+                      if (profileError) setProfileError(null);
+                    }}
+                    placeholder="e.g. Peter"
+                    autoComplete="name"
+                    className="input-glass mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </label>
+
+                <label htmlFor="teacher-profile-age" className="block">
+                  <span className="flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider sc-muted">
+                    <span>Age</span>
+                    <span className="text-[10px] font-medium normal-case tracking-normal">
+                      Optional · 16–100
+                    </span>
+                  </span>
+                  <input
+                    id="teacher-profile-age"
+                    type="number"
+                    inputMode="numeric"
+                    min={16}
+                    max={100}
+                    step={1}
+                    value={profileAge}
+                    onChange={(e) => {
+                      setProfileAge(e.target.value);
+                      if (profileError) setProfileError(null);
+                    }}
+                    placeholder="e.g. 28"
+                    className="input-glass mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </label>
+              </div>
+
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider sc-muted">
+                  Gender &amp; Honorific
+                </span>
+                <div
+                  role="radiogroup"
+                  aria-label="Teacher gender and honorific"
+                  className="mt-1.5 grid grid-cols-2 gap-2 rounded-2xl border border-[var(--sc-border)] bg-[var(--sc-surface-soft)] p-1.5"
+                >
+                  {genderOptions.map((opt) => {
+                    const active = profileGender === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => {
+                          setProfileGender(opt.value);
+                          if (profileError) setProfileError(null);
+                        }}
+                        className="press-bounce inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold cursor-pointer transition-colors"
+                        style={{
+                          background: active ? 'var(--sc-primary)' : 'transparent',
+                          color: active ? '#FFFFFF' : 'var(--sc-ink)',
+                          boxShadow: active
+                            ? '0 4px 12px color-mix(in srgb, var(--sc-primary) 28%, transparent)'
+                            : 'none',
+                        }}
+                      >
+                        <span>{opt.label}</span>
+                        <span
+                          lang="my"
+                          className="font-my text-[11px] opacity-90"
+                        >
+                          {opt.my}
+                        </span>
+                        <span className="opacity-70">/ {opt.en}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {profileError && (
+                <div className="flex items-start gap-2 rounded-xl border border-[#A8323E]/25 bg-[#A8323E]/6 px-3.5 py-2.5 text-xs font-medium text-[#6E2430]">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  {profileError}
+                </div>
+              )}
+
+              <div className="flex flex-col gap-3 rounded-2xl border border-[var(--sc-border)] bg-[var(--sc-surface-soft)] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <span className="text-[11px] font-bold uppercase tracking-wider sc-muted">
+                    Live greeting preview
+                  </span>
+                  <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <span className="text-sm font-bold sc-ink">
+                      {previewGreetingEn}
+                    </span>
+                    <span
+                      lang="my"
+                      className="font-my text-sm font-semibold text-[var(--sc-primary)]"
+                    >
+                      {previewGreetingMy}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingProfile}
+                  onClick={() => void handleSaveProfile()}
+                  className="btn-brand press-bounce inline-flex shrink-0 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-55 cursor-pointer"
+                >
+                  {savingProfile ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4" />
+                  )}
+                  {savingProfile ? 'Saving...' : 'Save Profile'}
+                </button>
               </div>
             </div>
           </div>
