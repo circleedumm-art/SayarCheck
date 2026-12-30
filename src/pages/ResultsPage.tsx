@@ -13,6 +13,7 @@ import {
   TrendingUp,
   AlertCircle,
   MessageSquare,
+  Mic,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell';
 import {
@@ -38,9 +39,15 @@ import {
   applyManualGrades,
   countWords,
   formatDateTime,
+  formatDuration,
   getAnswerDisplay,
   getCorrectAnswerDisplay,
   gradeQuestion,
+  isAudioAnswer,
+  isManualReviewQuestion,
+  isMatchingAnswer,
+  normalizeText,
+  testRequiresManualReview,
 } from '../utils/grading';
 
 export function ResultsPage() {
@@ -431,22 +438,27 @@ export function ResultsPage() {
                     {section.questions.map((question, idx) => {
                       const answer = selectedSubmission.answers[question.id];
                       const existingManual = draftGrades[question.id];
+                      const isManual = isManualReviewQuestion(question.type);
                       const result = gradeQuestion(question, answer, existingManual);
 
                       return (
                         <div
                           key={question.id}
                           className={`rounded-xl border p-4 space-y-2.5 ${
-                            question.type === 'long_answer'
+                            isManual
                               ? 'border-indigo-200 bg-indigo-50/20'
                               : result.isCorrect
                               ? 'border-emerald-200 bg-emerald-50/30'
+                              : result.earned > 0
+                              ? 'border-amber-200 bg-amber-50/30'
                               : 'border-rose-200 bg-rose-50/30'
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex items-start gap-2">
-                              {question.type === 'long_answer' ? (
+                              {question.type === 'audio_response' ? (
+                                <Mic className="h-4.5 w-4.5 shrink-0 mt-0.5 text-indigo-600" />
+                              ) : question.type === 'long_answer' ? (
                                 <MessageSquare className="h-4.5 w-4.5 shrink-0 mt-0.5 text-indigo-600" />
                               ) : result.isCorrect ? (
                                 <CheckCircle2 className="h-4.5 w-4.5 shrink-0 mt-0.5 text-emerald-600" />
@@ -459,6 +471,12 @@ export function ResultsPage() {
                                     Q{idx + 1}
                                   </span>
                                   <SkillBadge skill={question.skill} />
+                                  {result.partialDetail && (
+                                    <span className="rounded bg-white border border-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                      {result.partialDetail.correctCount}/
+                                      {result.partialDetail.totalCount} correct
+                                    </span>
+                                  )}
                                 </div>
                                 <p className="text-sm font-medium text-slate-900">
                                   {question.prompt}
@@ -470,24 +488,50 @@ export function ResultsPage() {
                             </span>
                           </div>
 
-                          {question.type === 'long_answer' ? (
+                          {isManual ? (
                             <div className="space-y-3 pl-6">
-                              <div className="rounded-lg border border-slate-200 bg-white p-3.5 text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">
-                                {typeof answer === 'string' && answer.trim()
-                                  ? answer
-                                  : 'No response submitted.'}
-                              </div>
-                              <p className="text-[11px] text-slate-500">
-                                Word count:{' '}
-                                <strong>
-                                  {countWords(typeof answer === 'string' ? answer : '')}
-                                </strong>
-                                {question.minWords || question.maxWords
-                                  ? ` (target: ${question.minWords ?? 0}–${
-                                      question.maxWords ?? '∞'
-                                    } words)`
-                                  : ''}
-                              </p>
+                              {question.type === 'audio_response' ? (
+                                <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-2">
+                                  {isAudioAnswer(answer) ? (
+                                    <>
+                                      <p className="text-xs font-semibold text-slate-600">
+                                        Student Recording (
+                                        {formatDuration(answer.durationSeconds)})
+                                      </p>
+                                      <audio
+                                        controls
+                                        src={answer.audioDataUrl}
+                                        className="w-full h-10"
+                                      />
+                                    </>
+                                  ) : (
+                                    <p className="text-sm text-slate-500">
+                                      No audio recording submitted.
+                                    </p>
+                                  )}
+                                </div>
+                              ) : (
+                                <>
+                                  <div className="rounded-lg border border-slate-200 bg-white p-3.5 text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">
+                                    {typeof answer === 'string' && answer.trim()
+                                      ? answer
+                                      : 'No response submitted.'}
+                                  </div>
+                                  <p className="text-[11px] text-slate-500">
+                                    Word count:{' '}
+                                    <strong>
+                                      {countWords(
+                                        typeof answer === 'string' ? answer : ''
+                                      )}
+                                    </strong>
+                                    {question.minWords || question.maxWords
+                                      ? ` (target: ${question.minWords ?? 0}–${
+                                          question.maxWords ?? '∞'
+                                        } words)`
+                                      : ''}
+                                  </p>
+                                </>
+                              )}
 
                               {/* Manual Grade Inputs */}
                               <div className="rounded-xl border border-indigo-200 bg-white p-3.5 space-y-3">
@@ -541,10 +585,74 @@ export function ResultsPage() {
                                         },
                                       })
                                     }
-                                    placeholder="Share constructive notes on clarity, vocabulary, and structure..."
+                                    placeholder={
+                                      question.type === 'audio_response'
+                                        ? 'Notes on pronunciation, fluency, and vocabulary...'
+                                        : 'Share constructive notes on clarity, vocabulary, and structure...'
+                                    }
                                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
                                   />
                                 </div>
+                              </div>
+                            </div>
+                          ) : question.type === 'matching' ? (
+                            <div className="pl-6 space-y-1.5 text-xs">
+                              {(question.pairs ?? []).map((pair) => {
+                                const map = isMatchingAnswer(answer) ? answer : {};
+                                const chosenId = map[pair.id];
+                                const chosen = (question.pairs ?? []).find(
+                                  (p) => p.id === chosenId
+                                );
+                                const ok = chosenId === pair.id;
+                                return (
+                                  <div
+                                    key={pair.id}
+                                    className={`flex flex-wrap items-center gap-1.5 rounded-lg border px-2.5 py-1.5 ${
+                                      ok
+                                        ? 'border-emerald-200 bg-white text-emerald-800'
+                                        : 'border-rose-200 bg-white text-rose-800'
+                                    }`}
+                                  >
+                                    <span className="font-semibold">{pair.left}</span>
+                                    <span>→</span>
+                                    <span>{chosen?.right ?? 'No match'}</span>
+                                    {!ok && (
+                                      <span className="ml-auto text-emerald-700 font-medium">
+                                        (Expected: {pair.right})
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : question.type === 'word_bank' ? (
+                            <div className="pl-6 space-y-1.5 text-xs">
+                              <div className="flex flex-wrap gap-1.5">
+                                {(question.correctAnswers ?? []).map((expected, bIdx) => {
+                                  const given = Array.isArray(answer)
+                                    ? answer[bIdx] ?? ''
+                                    : '';
+                                  const ok =
+                                    given &&
+                                    normalizeText(given) === normalizeText(expected);
+                                  return (
+                                    <span
+                                      key={bIdx}
+                                      className={`rounded-md border px-2 py-1 font-medium ${
+                                        ok
+                                          ? 'border-emerald-200 bg-white text-emerald-700'
+                                          : 'border-rose-200 bg-white text-rose-700'
+                                      }`}
+                                    >
+                                      #{bIdx + 1}: {given || '—'}
+                                      {!ok && (
+                                        <span className="ml-1 text-emerald-700">
+                                          (→ {expected})
+                                        </span>
+                                      )}
+                                    </span>
+                                  );
+                                })}
                               </div>
                             </div>
                           ) : (
@@ -570,9 +678,7 @@ export function ResultsPage() {
             </div>
 
             {/* Footer Save Bar */}
-            {test.sections.some((s) =>
-              s.questions.some((q) => q.type === 'long_answer')
-            ) && (
+            {testRequiresManualReview(test) && (
               <div className="border-t border-slate-200 bg-white px-6 py-4 flex items-center justify-between gap-3">
                 <p className="text-xs text-slate-500">
                   Saving updates manual score, total %, and marks as Graded.

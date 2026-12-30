@@ -23,6 +23,7 @@ import {
 import { AppShell } from '../components/AppShell';
 import { ModeBadge, SkillBadge, TestStatusBadge } from '../components/Badges';
 import { QuestionEditor } from '../components/QuestionEditor';
+import { AudioFieldEditor } from '../components/AudioFieldEditor';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getTestById, saveTest } from '../services/storage';
@@ -748,6 +749,20 @@ export function BuilderPage() {
                   />
                 </div>
 
+                {/* Optional Section Listening Audio */}
+                <AudioFieldEditor
+                  audioUrl={section.audioUrl}
+                  maxAudioPlays={section.maxAudioPlays}
+                  label="Optional Section Audio (Listening)"
+                  onChange={({ audioUrl, maxAudioPlays }) =>
+                    updateSection(section.id, (sec) => ({
+                      ...sec,
+                      audioUrl,
+                      maxAudioPlays,
+                    }))
+                  }
+                />
+
                 {/* Collapsible Section Burmese Translation */}
                 <div>
                   <button
@@ -945,9 +960,9 @@ export function BuilderPage() {
 
             {hasManualQuestions && (
               <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800">
-                This test includes <strong>Long Answer / Essay</strong> questions, so
-                student submissions will be flagged as <strong>Needs Review</strong> for
-                manual grading.
+                This test includes <strong>Essay</strong> or <strong>Speaking</strong>{' '}
+                questions, so student submissions will be flagged as{' '}
+                <strong>Needs Review</strong> for manual grading.
               </p>
             )}
           </div>

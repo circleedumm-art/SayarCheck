@@ -19,7 +19,8 @@ import {
   type QuestionType,
   type SkillTag,
 } from '../types/sayarcheck';
-import { generateId } from '../utils/grading';
+import { countTemplateBlanks, generateId } from '../utils/grading';
+import { AudioFieldEditor } from './AudioFieldEditor';
 
 interface QuestionEditorProps {
   question: Question;
@@ -36,6 +37,11 @@ const QUESTION_TYPES: QuestionType[] = [
   'short_answer',
   'dropdown',
   'long_answer',
+  'true_false_ng',
+  'matching',
+  'reordering',
+  'word_bank',
+  'audio_response',
 ];
 
 export function QuestionEditor({
@@ -100,7 +106,7 @@ export function QuestionEditor({
       delete base.options;
       delete base.minWords;
       delete base.maxWords;
-    } else {
+    } else if (nextType === 'long_answer') {
       base.placeholder =
         question.placeholder || 'Write your detailed response here...';
       base.minWords = question.minWords ?? 50;
@@ -108,6 +114,48 @@ export function QuestionEditor({
       delete base.options;
       delete base.correctAnswers;
       delete base.acceptedVariants;
+    } else if (nextType === 'true_false_ng') {
+      base.correctAnswers = ['true'];
+      delete base.options;
+      delete base.acceptedVariants;
+      delete base.minWords;
+      delete base.maxWords;
+    } else if (nextType === 'matching') {
+      base.pairs = question.pairs?.length
+        ? question.pairs
+        : [
+            { id: generateId('pair'), left: '', right: '' },
+            { id: generateId('pair'), left: '', right: '' },
+            { id: generateId('pair'), left: '', right: '' },
+          ];
+      delete base.options;
+      delete base.correctAnswers;
+    } else if (nextType === 'reordering') {
+      base.sequenceItems = question.sequenceItems?.length
+        ? question.sequenceItems
+        : [
+            { id: generateId('seq'), text: '' },
+            { id: generateId('seq'), text: '' },
+            { id: generateId('seq'), text: '' },
+          ];
+      delete base.options;
+      delete base.correctAnswers;
+    } else if (nextType === 'word_bank') {
+      base.sentenceTemplate =
+        question.sentenceTemplate || 'She ___ to school every ___.';
+      base.wordBank = question.wordBank?.length
+        ? question.wordBank
+        : ['goes', 'morning', 'went'];
+      base.correctAnswers = question.correctAnswers?.length
+        ? question.correctAnswers
+        : ['goes', 'morning'];
+      delete base.options;
+    } else if (nextType === 'audio_response') {
+      base.prepSeconds = question.prepSeconds ?? 10;
+      base.maxRecordSeconds = question.maxRecordSeconds ?? 60;
+      base.allowReRecord = question.allowReRecord ?? true;
+      delete base.options;
+      delete base.correctAnswers;
     }
 
     onChange(base);
@@ -544,6 +592,382 @@ export function QuestionEditor({
           </div>
         </div>
       )}
+
+      {/* True / False / Not Given */}
+      {question.type === 'true_false_ng' && (
+        <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-2">
+          <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            Correct Answer
+          </span>
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { key: 'true', label: 'True' },
+              { key: 'false', label: 'False' },
+              { key: 'not_given', label: 'Not Given' },
+            ].map((item) => {
+              const active = (question.correctAnswers?.[0] ?? 'true') === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => onChange({ ...question, correctAnswers: [item.key] })}
+                  className={`rounded-lg border py-2 text-xs font-semibold cursor-pointer ${
+                    active
+                      ? 'border-emerald-600 bg-emerald-600 text-white'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Matching Pairs */}
+      {question.type === 'matching' && (
+        <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-2.5">
+          <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            Correct Pairs (shuffled automatically for students)
+          </span>
+          {(question.pairs ?? []).map((pair, idx) => (
+            <div key={pair.id} className="space-y-1.5 rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <span className="text-[11px] font-bold text-slate-400 shrink-0 w-6">
+                  #{idx + 1}
+                </span>
+                <input
+                  type="text"
+                  value={pair.left}
+                  onChange={(e) =>
+                    onChange({
+                      ...question,
+                      pairs: (question.pairs ?? []).map((p) =>
+                        p.id === pair.id ? { ...p, left: e.target.value } : p
+                      ),
+                    })
+                  }
+                  placeholder="Left item..."
+                  className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none"
+                />
+                <span className="hidden sm:inline text-slate-400">↔</span>
+                <input
+                  type="text"
+                  value={pair.right}
+                  onChange={(e) =>
+                    onChange({
+                      ...question,
+                      pairs: (question.pairs ?? []).map((p) =>
+                        p.id === pair.id ? { ...p, right: e.target.value } : p
+                      ),
+                    })
+                  }
+                  placeholder="Matching right item..."
+                  className="flex-1 rounded-lg border border-emerald-200 bg-emerald-50/30 px-3 py-1.5 text-sm focus:border-emerald-500 focus:outline-none"
+                />
+                {(question.pairs?.length ?? 0) > 2 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChange({
+                        ...question,
+                        pairs: (question.pairs ?? []).filter((p) => p.id !== pair.id),
+                      })
+                    }
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer self-end sm:self-auto"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+              {showBurmese && (
+                <div className="flex flex-col sm:flex-row gap-2 sm:pl-8">
+                  <input
+                    type="text"
+                    lang="my"
+                    value={pair.leftMy ?? ''}
+                    onChange={(e) =>
+                      onChange({
+                        ...question,
+                        pairs: (question.pairs ?? []).map((p) =>
+                          p.id === pair.id ? { ...p, leftMy: e.target.value } : p
+                        ),
+                      })
+                    }
+                    placeholder="ဘယ်ဘက် မြန်မာဘာသာပြန်..."
+                    className="font-my flex-1 rounded-lg border border-slate-200 bg-[#F3EFE6]/30 px-2.5 py-1 text-xs focus:border-[#6E2430] focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    lang="my"
+                    value={pair.rightMy ?? ''}
+                    onChange={(e) =>
+                      onChange({
+                        ...question,
+                        pairs: (question.pairs ?? []).map((p) =>
+                          p.id === pair.id ? { ...p, rightMy: e.target.value } : p
+                        ),
+                      })
+                    }
+                    placeholder="ညာဘက် မြန်မာဘာသာပြန်..."
+                    className="font-my flex-1 rounded-lg border border-slate-200 bg-[#F3EFE6]/30 px-2.5 py-1 text-xs focus:border-[#6E2430] focus:outline-none"
+                  />
+                </div>
+              )}
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() =>
+              onChange({
+                ...question,
+                pairs: [
+                  ...(question.pairs ?? []),
+                  { id: generateId('pair'), left: '', right: '' },
+                ],
+              })
+            }
+            className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-indigo-400 hover:text-indigo-700 cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add Pair
+          </button>
+        </div>
+      )}
+
+      {/* Reordering / Sequence */}
+      {question.type === 'reordering' && (
+        <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-2.5">
+          <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            Items in Correct Order (shuffled for students)
+          </span>
+          {(question.sequenceItems ?? []).map((item, idx) => (
+            <div key={item.id} className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-slate-900 text-[11px] font-bold text-white">
+                  {idx + 1}
+                </span>
+                <input
+                  type="text"
+                  value={item.text}
+                  onChange={(e) =>
+                    onChange({
+                      ...question,
+                      sequenceItems: (question.sequenceItems ?? []).map((s) =>
+                        s.id === item.id ? { ...s, text: e.target.value } : s
+                      ),
+                    })
+                  }
+                  placeholder={`Step / line ${idx + 1}...`}
+                  className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none"
+                />
+                {(question.sequenceItems?.length ?? 0) > 2 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChange({
+                        ...question,
+                        sequenceItems: (question.sequenceItems ?? []).filter(
+                          (s) => s.id !== item.id
+                        ),
+                      })
+                    }
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+              {showBurmese && (
+                <div className="pl-8 pr-8">
+                  <input
+                    type="text"
+                    lang="my"
+                    value={item.textMy ?? ''}
+                    onChange={(e) =>
+                      onChange({
+                        ...question,
+                        sequenceItems: (question.sequenceItems ?? []).map((s) =>
+                          s.id === item.id ? { ...s, textMy: e.target.value } : s
+                        ),
+                      })
+                    }
+                    placeholder="မြန်မာဘာသာပြန်..."
+                    className="font-my w-full rounded-lg border border-slate-200 bg-[#F3EFE6]/30 px-2.5 py-1 text-xs focus:border-[#6E2430] focus:outline-none"
+                  />
+                </div>
+              )}
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() =>
+              onChange({
+                ...question,
+                sequenceItems: [
+                  ...(question.sequenceItems ?? []),
+                  { id: generateId('seq'), text: '' },
+                ],
+              })
+            }
+            className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-indigo-400 hover:text-indigo-700 cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add Item
+          </button>
+        </div>
+      )}
+
+      {/* Word Bank */}
+      {question.type === 'word_bank' && (
+        <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-3">
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+              Sentence Template (use ___ for each blank)
+            </label>
+            <input
+              type="text"
+              value={question.sentenceTemplate ?? ''}
+              onChange={(e) =>
+                onChange({ ...question, sentenceTemplate: e.target.value })
+              }
+              placeholder="She ___ to school every ___."
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+
+          {showBurmese && (
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                Sentence Helper (Burmese / <span lang="my">မြန်မာ</span>)
+              </label>
+              <input
+                type="text"
+                lang="my"
+                value={question.sentenceTemplateMy ?? ''}
+                onChange={(e) =>
+                  onChange({ ...question, sentenceTemplateMy: e.target.value })
+                }
+                placeholder="စာကြောင်း အဓိပ္ပာယ် ဘာသာပြန်..."
+                className="font-my w-full rounded-lg border border-slate-200 bg-[#F3EFE6]/30 px-3 py-1.5 text-xs focus:border-[#6E2430] focus:outline-none"
+              />
+            </div>
+          )}
+
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+              Word Bank (comma-separated, include distractors)
+            </label>
+            <input
+              type="text"
+              value={(question.wordBank ?? []).join(', ')}
+              onChange={(e) =>
+                onChange({
+                  ...question,
+                  wordBank: e.target.value
+                    .split(',')
+                    .map((w) => w.trim())
+                    .filter(Boolean),
+                })
+              }
+              placeholder="goes, morning, went, yesterday"
+              className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+              Correct Answers in Blank Order (comma-separated —{' '}
+              {countTemplateBlanks(question.sentenceTemplate ?? '')} blanks detected)
+            </label>
+            <input
+              type="text"
+              value={(question.correctAnswers ?? []).join(', ')}
+              onChange={(e) =>
+                onChange({
+                  ...question,
+                  correctAnswers: e.target.value
+                    .split(',')
+                    .map((w) => w.trim())
+                    .filter(Boolean),
+                })
+              }
+              placeholder="goes, morning"
+              className="w-full rounded-lg border border-emerald-300 bg-emerald-50/40 px-3 py-1.5 text-sm focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Speaking Audio Response */}
+      {question.type === 'audio_response' && (
+        <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                Prep Countdown (sec)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={120}
+                value={question.prepSeconds ?? 0}
+                onChange={(e) =>
+                  onChange({
+                    ...question,
+                    prepSeconds: Math.max(0, Number(e.target.value) || 0),
+                  })
+                }
+                className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                Max Record (sec)
+              </label>
+              <input
+                type="number"
+                min={10}
+                max={300}
+                value={question.maxRecordSeconds ?? 60}
+                onChange={(e) =>
+                  onChange({
+                    ...question,
+                    maxRecordSeconds: Math.max(10, Number(e.target.value) || 60),
+                  })
+                }
+                className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+            <label className="flex items-center gap-2 pt-5 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={question.allowReRecord ?? true}
+                onChange={(e) =>
+                  onChange({ ...question, allowReRecord: e.target.checked })
+                }
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+              />
+              Allow Re-record
+            </label>
+          </div>
+          <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">
+            Submissions with Speaking responses are flagged as <strong>Needs Review</strong>{' '}
+            so you can play back recordings and score them in Results.
+          </p>
+        </div>
+      )}
+
+      {/* Optional Listening Audio per Question */}
+      <AudioFieldEditor
+        audioUrl={question.audioUrl}
+        maxAudioPlays={question.maxAudioPlays}
+        label="Optional Question Audio (Listening)"
+        onChange={({ audioUrl, maxAudioPlays }) =>
+          onChange({ ...question, audioUrl, maxAudioPlays })
+        }
+      />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { Submission, Test } from '../types/sayarcheck';
 import { gradeSubmission } from '../utils/grading';
+import { createSampleListeningWavUrl } from '../utils/sampleAudio';
 
 export const DEMO_OWNER_ID = 'demo-teacher-001';
 
@@ -348,6 +349,160 @@ export function createSeedTests(ownerId: string = DEMO_OWNER_ID): Test[] {
         },
       ],
     },
+    {
+      id: 'test-full-skills-p2',
+      ownerId,
+      title: 'Full Skills Mini Check',
+      titleMy: 'ဘာသာစကားစွမ်းရည်စုံ အတိုချုံးစစ်ဆေးချက်',
+      description:
+        'Try every Phase 2 interactive type: Listening audio, True / False / Not Given, Matching, Reordering, Word Bank, and Speaking voice recording.',
+      descriptionMy:
+        'Phase 2 အပြန်အလှန်မေးခွန်းအမျိုးအစားအားလုံး (အနားထောင်၊ မှန်/မှား/မဖော်ပြထား၊ တွဲစပ်၊ အစီအစဉ်စီ၊ စကားလုံးဘဏ်နှင့် အသံသွင်းပြောဆိုမှု) ကို စမ်းသပ်ဖြေဆိုနိုင်ပါသည်။',
+      mode: 'assessment',
+      status: 'published',
+      shareCode: 'SKL305',
+      settings: {
+        timeLimitMinutes: 20,
+        passScorePercent: 65,
+        shuffleQuestions: false,
+        showInstantFeedback: true,
+      },
+      createdAt: daysAgo(1),
+      updatedAt: daysAgo(0, 2),
+      sections: [
+        {
+          id: 'sec-skl-listen',
+          title: 'Part 1: Listening & Reading Checks',
+          titleMy: 'အပိုင်း ၁ - နားထောင်မှုနှင့် အဖတ်စစ်ဆေးချက်',
+          skill: 'listening',
+          audioUrl: createSampleListeningWavUrl(),
+          maxAudioPlays: 2,
+          passage:
+            'Attention passengers: the morning express train to Mandalay departs from Platform 4 at 8:30 AM. Please keep your ticket ready for inspection before boarding. Refreshments are available in Car 3.',
+          passageMy:
+            'ခရီးသည်များခင်ဗျာ - မန္တလေးမြို့သို့ ထွက်ခွာမည့် နံနက်ပိုင်း အမြန်ရထားသည် ပလက်ဖောင်း ၄ မှ နံနက် ၈ နာရီ ၃၀ မိနစ်တွင် ထွက်ခွာပါမည်။ ရထားပေါ်မတက်မီ လက်မှတ်ကို အသင့်ပြင်ထားပေးပါ။ စားသောက်ဖွယ်ရာများကို အတွဲ ၃ တွင် ဝယ်ယူနိုင်ပါသည်။',
+          questions: [
+            {
+              id: 'q-s1',
+              type: 'true_false_ng',
+              skill: 'reading',
+              prompt:
+                'The express train to Mandalay offers free breakfast in Car 3.',
+              promptMy:
+                'မန္တလေးအမြန်ရထား အတွဲ ၃ တွင် နံနက်စာ အခမဲ့ကျွေးမွေးပါသည်။',
+              points: 2,
+              correctAnswers: ['not_given'],
+            },
+          ],
+        },
+        {
+          id: 'sec-skl-interactive',
+          title: 'Part 2: Vocabulary & Grammar Interactions',
+          titleMy: 'အပိုင်း ၂ - ဝေါဟာရနှင့် သဒ္ဒါ လေ့ကျင့်ခန်းများ',
+          skill: 'vocabulary',
+          questions: [
+            {
+              id: 'q-s2',
+              type: 'matching',
+              skill: 'vocabulary',
+              prompt: 'Match each English word with its closest synonym.',
+              promptMy: 'အင်္ဂလိပ်စကားလုံးတစ်ခုစီကို အဓိပ္ပာယ်တူစကားလုံးနှင့် တွဲစပ်ပါ။',
+              points: 4,
+              pairs: [
+                {
+                  id: 'mp-1',
+                  left: 'Begin',
+                  leftMy: 'စတင်သည်',
+                  right: 'Start',
+                  rightMy: 'အစပြုသည်',
+                },
+                {
+                  id: 'mp-2',
+                  left: 'Tiny',
+                  leftMy: 'သေးငယ်သော',
+                  right: 'Small',
+                  rightMy: 'အရွယ်ငယ်သော',
+                },
+                {
+                  id: 'mp-3',
+                  left: 'Assist',
+                  leftMy: 'ကူညီသည်',
+                  right: 'Help',
+                  rightMy: 'ပံ့ပိုးကူညီသည်',
+                },
+                {
+                  id: 'mp-4',
+                  left: 'Reply',
+                  leftMy: 'ပြန်ကြားသည်',
+                  right: 'Answer',
+                  rightMy: 'အဖြေပေးသည်',
+                },
+              ],
+            },
+            {
+              id: 'q-s3',
+              type: 'reordering',
+              skill: 'grammar',
+              prompt:
+                'Put the dialogue lines in the most natural order.',
+              promptMy:
+                'စကားပြောစာကြောင်းများကို သဘာဝကျသော အစီအစဉ်အတိုင်း စီပါ။',
+              points: 3,
+              sequenceItems: [
+                {
+                  id: 'sq-1',
+                  text: 'Good morning! Can I help you?',
+                  textMy: 'မင်္ဂလာနံနက်ခင်းပါ၊ ဘာကူညီပေးရမလဲ?',
+                },
+                {
+                  id: 'sq-2',
+                  text: 'Yes, I would like a ticket to Yangon, please.',
+                  textMy: 'ဟုတ်ကဲ့၊ ရန်ကုန်သွား လက်မှတ်တစ်စောင် လိုချင်ပါတယ်။',
+                },
+                {
+                  id: 'sq-3',
+                  text: 'Sure, the next bus leaves at 10 AM.',
+                  textMy: 'ရပါတယ်၊ နောက်တစ်စီးက မနက် ၁၀ နာရီ ထွက်ပါမယ်။',
+                },
+              ],
+            },
+            {
+              id: 'q-s4',
+              type: 'word_bank',
+              skill: 'grammar',
+              prompt: 'Complete the sentence using words from the bank.',
+              promptMy: 'စကားလုံးဘဏ်ထဲမှ စကားလုံးများဖြင့် ဝါကျကို ဖြည့်စွက်ပါ။',
+              points: 4,
+              sentenceTemplate: 'She ___ English every ___ before work.',
+              sentenceTemplateMy: 'သူမသည် အလုပ်မသွားမီ ___ တိုင်း အင်္ဂလိပ်စာ ___။',
+              wordBank: ['practices', 'morning', 'practiced', 'yesterday'],
+              correctAnswers: ['practices', 'morning'],
+            },
+          ],
+        },
+        {
+          id: 'sec-skl-speak',
+          title: 'Part 3: Speaking Response',
+          titleMy: 'အပိုင်း ၃ - အပြောစွမ်းရည် အသံသွင်းဖြေဆိုမှု',
+          skill: 'speaking',
+          questions: [
+            {
+              id: 'q-s5',
+              type: 'audio_response',
+              skill: 'speaking',
+              prompt:
+                'Introduce yourself briefly and talk about your favorite way to practice English.',
+              promptMy:
+                'သင့်ကိုယ်သင် အတိုချုံးမိတ်ဆက်ပြီး အင်္ဂလိပ်စာလေ့ကျင့်ရန် သင်အကြိုက်ဆုံးနည်းလမ်းကို ပြောပြပါ။',
+              points: 5,
+              prepSeconds: 5,
+              maxRecordSeconds: 60,
+              allowReRecord: true,
+            },
+          ],
+        },
+      ],
+    },
   ];
 }
 
@@ -491,6 +646,38 @@ export function createSeedSubmissions(tests: Test[], ownerId: string = DEMO_OWNE
       ...g6,
       startedAt: daysAgo(1, 20),
       submittedAt: daysAgo(1, 19),
+    });
+  }
+
+  const fullSkills = tests.find((t) => t.id === 'test-full-skills-p2');
+  if (fullSkills) {
+    const a7 = {
+      'q-s1': 'not_given',
+      'q-s2': {
+        'mp-1': 'mp-1',
+        'mp-2': 'mp-2',
+        'mp-3': 'mp-4',
+        'mp-4': 'mp-3',
+      },
+      'q-s3': ['sq-1', 'sq-2', 'sq-3'],
+      'q-s4': ['practices', 'yesterday'],
+      'q-s5': {
+        audioDataUrl: createSampleListeningWavUrl(),
+        durationSeconds: 4,
+        mimeType: 'audio/wav',
+      },
+    };
+    const g7 = gradeSubmission(fullSkills, a7);
+    submissions.push({
+      id: 'sub-007',
+      testId: fullSkills.id,
+      ownerId,
+      studentName: 'Su Myat Noe',
+      studentRef: 'SL-402',
+      answers: a7,
+      ...g7,
+      startedAt: daysAgo(0, 2),
+      submittedAt: daysAgo(0, 1),
     });
   }
 

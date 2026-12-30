@@ -19,6 +19,7 @@ import { Logo } from '../components/Logo';
 import { ModeBadge, SkillBadge } from '../components/Badges';
 import { ConfettiBurst } from '../components/ConfettiBurst';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { AudioPlayer } from '../components/AudioPlayer';
 import { StudentQuestionCard } from '../components/StudentQuestionCard';
 import {
   clearStudentDraft,
@@ -39,6 +40,7 @@ import {
 } from '../i18n/portalStrings';
 import {
   ALL_SKILLS,
+  type AnswerValue,
   type Question,
   type Submission,
   type Test,
@@ -71,7 +73,7 @@ export function StudentPortalPage() {
 
   const [studentName, setStudentName] = useState('');
   const [studentRef, setStudentRef] = useState('');
-  const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
+  const [answers, setAnswers] = useState<Record<string, AnswerValue>>({});
   const [checkedMap, setCheckedMap] = useState<Record<string, boolean>>({});
   const [startedAt, setStartedAt] = useState<string>('');
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
@@ -241,8 +243,13 @@ export function StudentPortalPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleAnswerChange = (qId: string, val: string | string[]) => {
-    setAnswers((prev) => ({ ...prev, [qId]: val }));
+  const handleAnswerChange = (qId: string, val: AnswerValue | undefined) => {
+    setAnswers((prev) => {
+      const next = { ...prev };
+      if (val === undefined) delete next[qId];
+      else next[qId] = val;
+      return next;
+    });
     if (checkedMap[qId]) {
       setCheckedMap((prev) => ({ ...prev, [qId]: false }));
     }
@@ -1076,6 +1083,17 @@ export function StudentPortalPage() {
                   )}
                 </div>
 
+                {/* Section Listening Audio */}
+                {section.audioUrl && (
+                  <AudioPlayer
+                    src={section.audioUrl}
+                    maxPlays={section.maxAudioPlays}
+                    storageKey={`sayarcheck_audio_${test.shareCode}_sec_${section.id}`}
+                    locale={locale}
+                    mode={test.mode}
+                  />
+                )}
+
                 {/* Reading Passage */}
                 {secPassage && (
                   <div
@@ -1136,6 +1154,7 @@ export function StudentPortalPage() {
                         totalQuestions={allQuestions.length}
                         mode={test.mode}
                         locale={locale}
+                        shareCode={test.shareCode}
                         value={answers[question.id]}
                         onChange={(val) => handleAnswerChange(question.id, val)}
                         showInstantFeedback={isQuiz && test.settings.showInstantFeedback}

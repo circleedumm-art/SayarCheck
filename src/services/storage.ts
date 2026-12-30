@@ -15,7 +15,7 @@ import {
   createSeedTests,
   DEMO_OWNER_ID,
 } from '../data/seedData';
-import type { Submission, Test } from '../types/sayarcheck';
+import type { AnswerValue, Submission, Test } from '../types/sayarcheck';
 
 const TESTS_KEY = 'sayarcheck_demo_tests_v1';
 const SUBMISSIONS_KEY = 'sayarcheck_demo_submissions_v1';
@@ -89,6 +89,22 @@ export function ensureDemoSeeded(): void {
     }
     return t;
   });
+  // Ensure SKL305 (Phase 2 Full Skills demo test) is present in returning demo sessions
+  const existingIds = new Set(upgraded.map((t) => t.id));
+  const missingSeeds = seedTests.filter((s) => !existingIds.has(s.id));
+  if (missingSeeds.length > 0) {
+    const combined = [...missingSeeds, ...upgraded];
+    writeJson(TESTS_KEY, combined);
+    const seedSubs = createSeedSubmissions(combined, DEMO_OWNER_ID);
+    const currentSubs = readJson<Submission[]>(SUBMISSIONS_KEY, []);
+    const subIds = new Set(currentSubs.map((s) => s.id));
+    const missingSubs = seedSubs.filter((s) => !subIds.has(s.id));
+    if (missingSubs.length > 0) {
+      writeJson(SUBMISSIONS_KEY, [...missingSubs, ...currentSubs]);
+    }
+    return;
+  }
+
   if (changed) {
     writeJson(TESTS_KEY, upgraded);
   }
@@ -253,7 +269,7 @@ export function getStudentDraftKey(shareCode: string): string {
 export interface StudentDraft {
   studentName: string;
   studentRef?: string;
-  answers: Record<string, string | string[]>;
+  answers: Record<string, AnswerValue>;
   startedAt: string;
   savedAt: string;
 }

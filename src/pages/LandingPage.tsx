@@ -155,6 +155,13 @@ export function LandingPage() {
                   >
                     EXM509
                   </Link>
+                  ,{' '}
+                  <Link
+                    to="/t/SKL305"
+                    className="font-mono font-semibold text-[#6E2430] hover:underline"
+                  >
+                    SKL305
+                  </Link>
                 </span>
               </div>
             </div>
@@ -224,7 +231,7 @@ export function LandingPage() {
                       className="w-full rounded-xl border border-slate-300 bg-[#F3EFE6]/40 px-4 py-3 text-center font-mono text-lg font-bold tracking-widest text-slate-900 uppercase placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400 focus:border-[#6E2430] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#6E2430]/10"
                     />
                     <div className="flex flex-wrap gap-2 justify-center">
-                      {['TRV101', 'RDG204', 'EXM509'].map((sample) => (
+                      {['TRV101', 'RDG204', 'EXM509', 'SKL305'].map((sample) => (
                         <button
                           key={sample}
                           type="button"

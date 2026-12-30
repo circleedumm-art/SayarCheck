@@ -1,6 +1,17 @@
 import { Check, CheckCircle2, XCircle, ArrowLeft, ArrowRight } from 'lucide-react';
-import { type Question, type TestMode } from '../types/sayarcheck';
-import { countWords, getCorrectAnswerDisplay, gradeQuestion } from '../utils/grading';
+import {
+  type AnswerValue,
+  type Question,
+  type TestMode,
+} from '../types/sayarcheck';
+import {
+  countWords,
+  getCorrectAnswerDisplay,
+  gradeQuestion,
+  isAudioAnswer,
+  isManualReviewQuestion,
+  isMatchingAnswer,
+} from '../utils/grading';
 import {
   PORTAL_STRINGS,
   formatPointsLabel,
@@ -8,6 +19,14 @@ import {
   resolveContent,
   type PortalLocale,
 } from '../i18n/portalStrings';
+import { AudioPlayer } from './AudioPlayer';
+import { SpeakingRecorder } from './SpeakingRecorder';
+import {
+  MatchingInput,
+  ReorderingInput,
+  TrueFalseNGInput,
+  WordBankInput,
+} from './InteractiveQuestions';
 
 interface StudentQuestionCardProps {
   question: Question;
@@ -15,8 +34,9 @@ interface StudentQuestionCardProps {
   totalQuestions: number;
   mode: TestMode;
   locale: PortalLocale;
-  value: string | string[] | undefined;
-  onChange: (value: string | string[]) => void;
+  shareCode: string;
+  value: AnswerValue | undefined;
+  onChange: (value: AnswerValue | undefined) => void;
   showInstantFeedback: boolean;
   checked: boolean;
   onCheck?: () => void;
@@ -30,6 +50,7 @@ export function StudentQuestionCard({
   totalQuestions,
   mode,
   locale,
+  shareCode,
   value,
   onChange,
   showInstantFeedback,
@@ -38,8 +59,9 @@ export function StudentQuestionCard({
   onPrev,
   onNext,
 }: StudentQuestionCardProps) {
+  const isManual = isManualReviewQuestion(question.type);
   const result =
-    showInstantFeedback && checked && question.type !== 'long_answer'
+    showInstantFeedback && checked && !isManual
       ? gradeQuestion(question, value)
       : null;
 
@@ -218,6 +240,20 @@ export function StudentQuestionCard({
           {formatPointsLabel(question.points, locale)}
         </span>
       </div>
+
+      {/* Optional Per-Question Listening Audio */}
+      {question.audioUrl && (
+        <div className="mb-4">
+          <AudioPlayer
+            src={question.audioUrl}
+            maxPlays={question.maxAudioPlays}
+            storageKey={`sayarcheck_audio_${shareCode}_q_${question.id}`}
+            locale={locale}
+            mode={mode}
+            compact
+          />
+        </div>
+      )}
 
       {/* Prompt + Input */}
       {question.type === 'dropdown' ? (
@@ -440,14 +476,89 @@ export function StudentQuestionCard({
         </div>
       )}
 
+      {/* Phase 2: True / False / Not Given */}
+      {question.type === 'true_false_ng' && (
+        <TrueFalseNGInput
+          value={stringVal}
+          onChange={(val) => onChange(val)}
+          mode={mode}
+          locale={locale}
+        />
+      )}
+
+      {/* Phase 2: Matching Pairs */}
+      {question.type === 'matching' && (
+        <MatchingInput
+          question={question}
+          value={isMatchingAnswer(value) ? value : {}}
+          onChange={(val) => onChange(val)}
+          mode={mode}
+          locale={locale}
+        />
+      )}
+
+      {/* Phase 2: Reordering */}
+      {question.type === 'reordering' && (
+        <ReorderingInput
+          question={question}
+          value={arrayVal}
+          onChange={(val) => onChange(val)}
+          mode={mode}
+          locale={locale}
+        />
+      )}
+
+      {/* Phase 2: Word Bank */}
+      {question.type === 'word_bank' && (
+        <WordBankInput
+          question={question}
+          value={arrayVal}
+          onChange={(val) => onChange(val)}
+          mode={mode}
+          locale={locale}
+        />
+      )}
+
+      {/* Phase 2: Speaking Audio Response */}
+      {question.type === 'audio_response' && (
+        <div className="mt-4 space-y-2">
+          <SpeakingRecorder
+            value={isAudioAnswer(value) ? value : undefined}
+            onChange={(val) => onChange(val)}
+            prepSeconds={question.prepSeconds ?? 0}
+            maxRecordSeconds={question.maxRecordSeconds ?? 60}
+            allowReRecord={
+              question.allowReRecord !== undefined
+                ? question.allowReRecord
+                : !isExam
+            }
+            locale={locale}
+            mode={mode}
+          />
+          <p
+            lang={isMyUI ? 'my' : 'en'}
+            className={`text-[11px] text-slate-400 ${isMyUI ? 'font-my' : ''}`}
+          >
+            {pickText(PORTAL_STRINGS.room.pendingReviewNote, locale)}
+          </p>
+        </div>
+      )}
+
       {/* Quiz Instant Feedback */}
-      {showInstantFeedback && question.type !== 'long_answer' && (
+      {showInstantFeedback && !isManual && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
           {!result ? (
             <button
               type="button"
               onClick={onCheck}
-              disabled={Array.isArray(value) ? value.length === 0 : !stringVal.trim()}
+              disabled={
+                question.type === 'matching'
+                  ? !isMatchingAnswer(value) ||
+                    Object.keys(value).length === 0
+                  : Array.isArray(value)
+                  ? value.every((w) => !w.trim())
+                  : !stringVal.trim()
+              }
               lang={isMyUI ? 'my' : 'en'}
               className={`rounded-xl bg-amber-500 px-4 py-1.5 text-xs font-bold text-white hover:bg-amber-600 disabled:opacity-40 cursor-pointer ${
                 isMyUI ? 'font-my' : ''
@@ -482,6 +593,12 @@ export function StudentQuestionCard({
               <XCircle className="h-4 w-4 shrink-0 mt-0.5" />
               <span>
                 <strong>{pickText(PORTAL_STRINGS.room.incorrectCue, locale)}</strong>{' '}
+                {result.partialDetail && result.earned > 0 && (
+                  <span className="mr-1 font-semibold text-amber-700">
+                    ({result.partialDetail.correctCount}/{result.partialDetail.totalCount}{' '}
+                    → +{result.earned} pts)
+                  </span>
+                )}
                 {pickText(PORTAL_STRINGS.room.correctAnswerLabel, locale)}{' '}
                 <span className="font-semibold">{getCorrectAnswerDisplay(question)}</span>
               </span>
