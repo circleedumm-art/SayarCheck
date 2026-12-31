@@ -324,6 +324,7 @@ export function getStudentDraftKey(shareCode: string): string {
 export interface StudentDraft {
   studentName: string;
   studentRef?: string;
+  assign?: string;
   answers: Record<string, AnswerValue>;
   flaggedIds?: string[];
   attemptSeed?: string;

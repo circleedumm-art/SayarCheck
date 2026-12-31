@@ -51,6 +51,7 @@ import {
   saveSubmission,
 } from '../services/storage';
 import { isFirebaseConfigured } from '../lib/firebase';
+import { recordFirstAttemptOnAssignment } from '../services/examAssignments';
 import {
   PORTAL_STRINGS,
   formatPointsLabel,
@@ -90,6 +91,7 @@ export function StudentPortalPage() {
   const [searchParams] = useSearchParams();
   const isPreview = searchParams.get('preview') === '1';
   const queryStudentRef = searchParams.get('studentRef')?.trim() ?? '';
+  const queryAssign = searchParams.get('assign')?.trim() ?? '';
 
   const [locale, setLocale] = useState<PortalLocale>(() => loadPortalLocale());
   const [stage, setStage] = useState<Stage>('loading');
@@ -99,6 +101,9 @@ export function StudentPortalPage() {
   const [studentName, setStudentName] = useState('');
   const [studentRef, setStudentRef] = useState(() =>
     searchParams.get('preview') === '1' ? '' : queryStudentRef
+  );
+  const [assignId, setAssignId] = useState(() =>
+    searchParams.get('preview') === '1' ? '' : queryAssign
   );
   const [answers, setAnswers] = useState<Record<string, AnswerValue>>({});
   const [checkedMap, setCheckedMap] = useState<Record<string, boolean>>({});
@@ -175,6 +180,7 @@ export function StudentPortalPage() {
       if (draft && draft.studentName && !isPreview) {
         setStudentName(draft.studentName);
         setStudentRef(queryStudentRef || draft.studentRef || '');
+        setAssignId(queryAssign || draft.assign || '');
         setAnswers(draft.answers ?? {});
         setFlaggedIds(draft.flaggedIds ?? []);
         setStartedAt(draft.startedAt);
@@ -185,19 +191,28 @@ export function StudentPortalPage() {
         if (queryStudentRef && !isPreview) {
           setStudentRef(queryStudentRef);
         }
+        if (queryAssign && !isPreview) {
+          setAssignId(queryAssign);
+        }
       }
 
       setStage('join');
     };
     void load();
-  }, [shareCode, isPreview, queryStudentRef]);
+  }, [shareCode, isPreview, queryStudentRef, queryAssign]);
 
-  // Keep the SayarLog student reference from the link in sync on the join screen.
+  // Keep the SayarLog link context in sync on the join screen.
   useEffect(() => {
     if (queryStudentRef && !isPreview) {
       setStudentRef(queryStudentRef);
     }
   }, [queryStudentRef, isPreview]);
+
+  useEffect(() => {
+    if (queryAssign && !isPreview) {
+      setAssignId(queryAssign);
+    }
+  }, [queryAssign, isPreview]);
 
   // Deterministic per-attempt ordering of questions & options
   const orderedSections = useMemo(() => {
@@ -278,6 +293,7 @@ export function StudentPortalPage() {
     saveStudentDraft(test.shareCode, {
       studentName,
       studentRef: studentRef.trim() || undefined,
+      assign: assignId.trim() || undefined,
       answers,
       flaggedIds,
       attemptSeed,
@@ -285,7 +301,18 @@ export function StudentPortalPage() {
       savedAt: new Date().toISOString(),
     });
     setDraftSavedAt(Date.now());
-  }, [answers, flaggedIds, stage, test, studentName, studentRef, startedAt, attemptSeed, isPreview]);
+  }, [
+    answers,
+    flaggedIds,
+    stage,
+    test,
+    studentName,
+    studentRef,
+    assignId,
+    startedAt,
+    attemptSeed,
+    isPreview,
+  ]);
 
   const submitTest = useCallback(async () => {
     if (!test || submittedRef.current) return;
@@ -320,6 +347,17 @@ export function StudentPortalPage() {
 
       if (!isPreview) {
         await saveSubmission(record, !isFirebaseConfigured);
+        if (assignId.trim()) {
+          try {
+            await recordFirstAttemptOnAssignment(
+              assignId.trim(),
+              record,
+              !isFirebaseConfigured
+            );
+          } catch (err) {
+            console.warn('Unable to sync first attempt to SayarLog:', err);
+          }
+        }
         clearStudentDraft(test.shareCode);
       }
       if (proctor.isFullscreen) {
@@ -331,7 +369,17 @@ export function StudentPortalPage() {
     } finally {
       setSubmitting(false);
     }
-  }, [test, answers, studentName, studentRef, startedAt, isPreview, isExam, proctor]);
+  }, [
+    test,
+    answers,
+    studentName,
+    studentRef,
+    assignId,
+    startedAt,
+    isPreview,
+    isExam,
+    proctor,
+  ]);
 
   submitFnRef.current = submitTest;
 

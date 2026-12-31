@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -20,6 +20,8 @@ import {
   Trash2,
   BookOpen,
   Lock,
+  UserPlus,
+  X,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell';
 import { ModeBadge, SkillBadge, TestStatusBadge } from '../components/Badges';
@@ -29,9 +31,15 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getTestById, saveTest } from '../services/storage';
 import {
+  createExamAssignment,
+  listSayarLogStudents,
+} from '../services/examAssignments';
+import { getSafeReturnTo } from '../utils/examAssignments';
+import {
   ALL_SKILLS,
   SKILL_LABELS,
   type Question,
+  type SayarLogStudent,
   type SkillTag,
   type Test,
   type TestMode,
@@ -114,14 +122,29 @@ export function BuilderPage() {
   const { user, isDemo } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const source = searchParams.get('source')?.trim() ?? '';
+  const studentId = searchParams.get('studentId')?.trim() ?? '';
+  const studentCode = searchParams.get('studentCode')?.trim() ?? '';
+  const sessionId = searchParams.get('sessionId')?.trim() ?? '';
+  const returnToRaw = searchParams.get('returnTo');
+  const isSayarLogFlow = source === 'sayarlog';
+  const safeReturnTo = getSafeReturnTo(returnToRaw);
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [test, setTest] = useState<Test | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [hasSavedTest, setHasSavedTest] = useState(!isNew);
   const [showSetupMy, setShowSetupMy] = useState(false);
   const [openSectionMy, setOpenSectionMy] = useState<Record<string, boolean>>({});
+  const [showStudentPicker, setShowStudentPicker] = useState(false);
+  const [loadingStudents, setLoadingStudents] = useState(false);
+  const [sayarLogStudents, setSayarLogStudents] = useState<SayarLogStudent[]>([]);
+  const [assigningStudentId, setAssigningStudentId] = useState<string | null>(null);
+  const autoAssignedKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -189,16 +212,97 @@ export function BuilderPage() {
       const toSave: Test = statusOverride ? { ...test, status: statusOverride } : test;
       const saved = await saveTest(toSave, isDemo);
       setTest(saved);
+      setHasSavedTest(true);
       toast(
         statusOverride === 'published'
           ? 'Test published and ready to share!'
           : 'Changes saved'
       );
+
       if (isNew) {
-        navigate(`/builder/${saved.id}`, { replace: true });
+        if (isSayarLogFlow && saved.id && saved.shareCode) {
+          if (!studentId) {
+            toast('SayarLog link is missing a student reference', 'error');
+          } else {
+            const assignmentKey = `${saved.id}:${studentId}`;
+            if (autoAssignedKeyRef.current !== assignmentKey) {
+              try {
+                await createExamAssignment(
+                  {
+                    ownerId: user?.uid || saved.ownerId,
+                    studentId,
+                    studentCode,
+                    sessionId: sessionId || undefined,
+                    testId: saved.id,
+                    shareCode: saved.shareCode,
+                    title: saved.title,
+                  },
+                  isDemo
+                );
+                autoAssignedKeyRef.current = assignmentKey;
+                toast('Test assigned in SayarLog');
+              } catch (err) {
+                console.warn('Unable to create SayarLog assignment:', err);
+                toast('Test saved, but SayarLog assignment failed — save again to retry', 'error');
+                return;
+              }
+            }
+            if (safeReturnTo) {
+              window.location.assign(safeReturnTo);
+              return;
+            }
+          }
+        }
+        navigate(
+          `/builder/${saved.id}${
+            searchParams.toString() ? `?${searchParams.toString()}` : ''
+          }`,
+          { replace: true }
+        );
       }
     } finally {
       setSaving(false);
+    }
+  };
+
+  const openStudentPicker = async () => {
+    if (!user) return;
+    setShowStudentPicker(true);
+    setLoadingStudents(true);
+    try {
+      const students = await listSayarLogStudents(user.uid, isDemo);
+      setSayarLogStudents(students);
+    } catch (err) {
+      console.warn('Unable to load SayarLog students:', err);
+      toast('Unable to load SayarLog students', 'error');
+      setSayarLogStudents([]);
+    } finally {
+      setLoadingStudents(false);
+    }
+  };
+
+  const handleAssignStudent = async (student: SayarLogStudent) => {
+    if (!test || !user) return;
+    setAssigningStudentId(student.id);
+    try {
+      await createExamAssignment(
+        {
+          ownerId: user.uid,
+          studentId: student.id,
+          studentCode: student.studentCode ?? '',
+          testId: test.id,
+          shareCode: test.shareCode,
+          title: test.title,
+        },
+        isDemo
+      );
+      toast(`${student.name} assigned in SayarLog`);
+      setShowStudentPicker(false);
+    } catch (err) {
+      console.warn('Unable to create SayarLog assignment:', err);
+      toast('Unable to assign student in SayarLog', 'error');
+    } finally {
+      setAssigningStudentId(null);
     }
   };
 
@@ -359,19 +463,40 @@ export function BuilderPage() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void handleSave()}
-          disabled={saving}
-          className="glass-pill inline-flex items-center justify-center gap-2 rounded-full px-4.5 py-2 text-sm font-semibold text-[#1E2028] hover:border-[#6E2430]/35 hover:text-[#6E2430] disabled:opacity-50 cursor-pointer shrink-0"
-        >
-          {saving ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Save className="h-4 w-4" />
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {!isNew && safeReturnTo && (
+            <a
+              href={safeReturnTo}
+              className="glass-pill inline-flex items-center justify-center gap-2 rounded-full px-4.5 py-2 text-sm font-semibold text-[#6E2430] hover:border-[#6E2430]/35 cursor-pointer"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to SayarLog
+            </a>
           )}
-          Save Draft
-        </button>
+          {!isSayarLogFlow && hasSavedTest && test.id && test.shareCode && (
+            <button
+              type="button"
+              onClick={() => void openStudentPicker()}
+              className="glass-pill inline-flex items-center justify-center gap-2 rounded-full px-4.5 py-2 text-sm font-semibold text-[#6E2430] hover:border-[#6E2430]/35 cursor-pointer"
+            >
+              <UserPlus className="h-4 w-4" />
+              Assign to student in SayarLog
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleSave()}
+            disabled={saving}
+            className="glass-pill inline-flex items-center justify-center gap-2 rounded-full px-4.5 py-2 text-sm font-semibold text-[#1E2028] hover:border-[#6E2430]/35 hover:text-[#6E2430] disabled:opacity-50 cursor-pointer shrink-0"
+          >
+            {saving ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Save className="h-4 w-4" />
+            )}
+            Save Draft
+          </button>
+        </div>
       </div>
 
       {/* 3-Step Indicator */}
@@ -1225,6 +1350,16 @@ export function BuilderPage() {
             </button>
 
             <div className="flex flex-col sm:flex-row gap-2.5">
+              {!isSayarLogFlow && hasSavedTest && test.id && test.shareCode && (
+                <button
+                  type="button"
+                  onClick={() => void openStudentPicker()}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#6E2430]/25 bg-[#6E2430]/8 px-4 py-2.5 text-sm font-semibold text-[#6E2430] hover:bg-[#6E2430]/14 cursor-pointer"
+                >
+                  <UserPlus className="h-4 w-4" />
+                  Assign to student in SayarLog
+                </button>
+              )}
               <button
                 type="button"
                 onClick={async () => {
@@ -1250,6 +1385,86 @@ export function BuilderPage() {
                 )}
                 {test.status === 'published' ? 'Save & Keep Published' : 'Publish Test'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showStudentPicker && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E2028]/45 px-4 backdrop-blur-xs"
+          onClick={() => {
+            if (!assigningStudentId) setShowStudentPicker(false);
+          }}
+        >
+          <div
+            className="glass-card w-full max-w-lg rounded-3xl p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-bold text-[#1E2028]">
+                  Assign to student in SayarLog
+                </h2>
+                <p className="mt-1 text-xs text-[#575B66]">
+                  Choose a student to receive this exam assignment.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={Boolean(assigningStudentId)}
+                onClick={() => setShowStudentPicker(false)}
+                className="rounded-full p-1.5 text-[#575B66] hover:bg-[#1E2028]/8 disabled:opacity-40 cursor-pointer"
+                aria-label="Close student picker"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-5 max-h-80 overflow-y-auto space-y-2">
+              {loadingStudents ? (
+                <div className="flex items-center justify-center gap-2 py-8 text-sm text-[#575B66]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#6E2430]" />
+                  Loading students...
+                </div>
+              ) : sayarLogStudents.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[#1E2028]/15 p-6 text-center text-sm text-[#575B66]">
+                  No SayarLog students found for this teacher.
+                </div>
+              ) : (
+                sayarLogStudents.map((student) => (
+                  <button
+                    key={student.id}
+                    type="button"
+                    disabled={Boolean(assigningStudentId)}
+                    onClick={() => void handleAssignStudent(student)}
+                    className="w-full rounded-2xl border border-[#1E2028]/10 bg-white/70 px-4 py-3 text-left hover:border-[#6E2430]/35 hover:bg-[#6E2430]/5 disabled:opacity-60 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[#1E2028]">
+                          {student.name}
+                        </p>
+                        {student.nameMy && (
+                          <p className="truncate text-xs text-[#575B66]">
+                            {student.nameMy}
+                          </p>
+                        )}
+                        {student.studentCode && (
+                          <p className="mt-0.5 font-mono text-[11px] text-[#6E2430]">
+                            {student.studentCode}
+                          </p>
+                        )}
+                      </div>
+                      {assigningStudentId === student.id ? (
+                        <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#6E2430]" />
+                      ) : (
+                        <UserPlus className="h-4 w-4 shrink-0 text-[#6E2430]" />
+                      )}
+                    </div>
+                  </button>
+                ))
+              )}
             </div>
           </div>
         </div>

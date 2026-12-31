@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -44,6 +44,11 @@ import {
   exportResultsAsJson,
 } from '../services/sayarlogSync';
 import {
+  listAssignmentsByFirstAttempt,
+  updateCheckedGradeOnAssignment,
+} from '../services/examAssignments';
+import { getSafeReturnTo } from '../utils/examAssignments';
+import {
   ALL_SKILLS,
   SKILL_LABELS,
   type IntegrityEventType,
@@ -86,9 +91,13 @@ const READINESS_STYLES: Record<CefrReadinessBand, string> = {
 
 export function ResultsPage() {
   const { testId } = useParams<{ testId: string }>();
+  const [searchParams] = useSearchParams();
+  const querySubmissionId = searchParams.get('submission')?.trim() ?? '';
+  const returnTo = getSafeReturnTo(searchParams.get('returnTo'));
   const { user, isDemo } = useAuth();
   const { toast } = useToast();
   const honorific = getTeacherHonorific(user?.gender);
+  const autoSelectedRef = useRef(false);
 
   const [test, setTest] = useState<Test | null>(null);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
@@ -115,6 +124,19 @@ export function ResultsPage() {
     };
     void load();
   }, [testId, isDemo]);
+
+  useEffect(() => {
+    if (autoSelectedRef.current || loading || !querySubmissionId) return;
+    const match = submissions.find((s) => s.id === querySubmissionId);
+    autoSelectedRef.current = true;
+    if (!match) return;
+    setSelectedId(match.id);
+    window.requestAnimationFrame(() => {
+      document
+        .getElementById(`submission-row-${match.id}`)
+        ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+  }, [loading, querySubmissionId, submissions]);
 
   const selectedSubmission = useMemo(
     () => submissions.find((s) => s.id === selectedId) ?? null,
@@ -153,6 +175,20 @@ export function ResultsPage() {
       setSubmissions((prev) =>
         prev.map((s) => (s.id === updated.id ? updated : s))
       );
+      try {
+        const linked = await listAssignmentsByFirstAttempt(
+          updated.id,
+          isDemo,
+          updated.ownerId
+        );
+        await Promise.all(
+          linked.map((assignment) =>
+            updateCheckedGradeOnAssignment(assignment.id, updated, isDemo)
+          )
+        );
+      } catch (err) {
+        console.warn('Unable to sync checked grade to SayarLog:', err);
+      }
       toast(
         updated.status === 'graded'
           ? `Grades saved for ${updated.studentName} (${updated.percentage}%)`
@@ -263,6 +299,15 @@ export function ResultsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {returnTo && (
+              <a
+                href={returnTo}
+                className="glass-pill inline-flex items-center justify-center gap-2 rounded-full px-4.5 py-2 text-sm font-semibold text-[#6E2430] hover:border-[#6E2430]/35 cursor-pointer"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Back to SayarLog
+              </a>
+            )}
             <button
               type="button"
               onClick={() => void handleCopyShare()}
@@ -359,6 +404,7 @@ export function ResultsPage() {
                   {submissions.map((sub) => (
                     <tr
                       key={sub.id}
+                      id={`submission-row-${sub.id}`}
                       onClick={() => setSelectedId(sub.id)}
                       className={`cursor-pointer hover:bg-[#6E2430]/5 ${
                         selectedId === sub.id ? 'bg-[#6E2430]/8' : ''
@@ -470,6 +516,15 @@ export function ResultsPage() {
                 </p>
               </div>
               <div className="relative flex items-center gap-2 no-print">
+                {returnTo && (
+                  <a
+                    href={returnTo}
+                    className="glass-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-[#6E2430] hover:border-[#6E2430]/35 cursor-pointer"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Back to SayarLog</span>
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={() => window.print()}

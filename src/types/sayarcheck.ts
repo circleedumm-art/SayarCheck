@@ -182,6 +182,34 @@ export interface TeacherProfile {
   isDemo: boolean;
 }
 
+export type ExamAssignmentStatus = 'pending' | 'submitted' | 'checked';
+
+export interface ExamAssignment {
+  id: string;
+  ownerId: string;
+  studentId: string;
+  studentCode: string;
+  sessionId?: string;
+  testId: string;
+  shareCode: string;
+  title: string;
+  firstAttemptId: string | null;
+  score: number | null;
+  maxScore: number | null;
+  percentage: number | null;
+  status: ExamAssignmentStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SayarLogStudent {
+  id: string;
+  studentCode?: string;
+  name: string;
+  nameMy?: string;
+  ownerId: string;
+}
+
 export interface IntegrationConfig {
   enabled: boolean;
   syncKey: string;
