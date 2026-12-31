@@ -34,7 +34,10 @@ import {
   createExamAssignment,
   listSayarLogStudents,
 } from '../services/examAssignments';
-import { getSafeReturnTo } from '../utils/examAssignments';
+import {
+  formatIntegrationError,
+  getSafeReturnTo,
+} from '../utils/examAssignments';
 import {
   ALL_SKILLS,
   SKILL_LABELS,
@@ -144,6 +147,7 @@ export function BuilderPage() {
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [sayarLogStudents, setSayarLogStudents] = useState<SayarLogStudent[]>([]);
   const [assigningStudentId, setAssigningStudentId] = useState<string | null>(null);
+  const [pickerError, setPickerError] = useState<string | null>(null);
   const autoAssignedKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -231,7 +235,7 @@ export function BuilderPage() {
                   {
                     ownerId: user?.uid || saved.ownerId,
                     studentId,
-                    studentCode,
+                    studentCode: studentCode.trim() || studentId,
                     sessionId: sessionId || undefined,
                     testId: saved.id,
                     shareCode: saved.shareCode,
@@ -242,8 +246,15 @@ export function BuilderPage() {
                 autoAssignedKeyRef.current = assignmentKey;
                 toast('Test assigned in SayarLog');
               } catch (err) {
-                console.warn('Unable to create SayarLog assignment:', err);
-                toast('Test saved, but SayarLog assignment failed — save again to retry', 'error');
+                console.error('SayarCheck: unable to create SayarLog assignment:', err);
+                const message = formatIntegrationError(
+                  err,
+                  'Unable to create SayarLog assignment.'
+                );
+                toast(
+                  `Test saved, but SayarLog assignment failed (${message}) — save again to retry`,
+                  'error'
+                );
                 return;
               }
             }
@@ -266,15 +277,25 @@ export function BuilderPage() {
   };
 
   const openStudentPicker = async () => {
-    if (!user) return;
+    if (!user) {
+      const message = 'Sign in to load SayarLog students.';
+      console.error('SayarCheck: cannot open SayarLog student picker without a signed-in user.');
+      setPickerError(message);
+      setShowStudentPicker(true);
+      toast(message, 'error');
+      return;
+    }
     setShowStudentPicker(true);
     setLoadingStudents(true);
+    setPickerError(null);
     try {
       const students = await listSayarLogStudents(user.uid, isDemo);
       setSayarLogStudents(students);
     } catch (err) {
-      console.warn('Unable to load SayarLog students:', err);
-      toast('Unable to load SayarLog students', 'error');
+      console.error('SayarCheck: unable to load SayarLog students:', err);
+      const message = formatIntegrationError(err, 'Unable to load SayarLog students.');
+      setPickerError(message);
+      toast(`Unable to load SayarLog students: ${message}`, 'error');
       setSayarLogStudents([]);
     } finally {
       setLoadingStudents(false);
@@ -282,14 +303,24 @@ export function BuilderPage() {
   };
 
   const handleAssignStudent = async (student: SayarLogStudent) => {
-    if (!test || !user) return;
+    if (!test || !user) {
+      const message = !user
+        ? 'Sign in to assign students in SayarLog.'
+        : 'Save the test before assigning a student.';
+      console.error('SayarCheck: cannot assign student in SayarLog:', message);
+      setPickerError(message);
+      toast(message, 'error');
+      return;
+    }
     setAssigningStudentId(student.id);
+    setPickerError(null);
     try {
+      const studentCode = student.studentCode?.trim() || student.id;
       await createExamAssignment(
         {
           ownerId: user.uid,
           studentId: student.id,
-          studentCode: student.studentCode ?? '',
+          studentCode,
           testId: test.id,
           shareCode: test.shareCode,
           title: test.title,
@@ -299,8 +330,13 @@ export function BuilderPage() {
       toast(`${student.name} assigned in SayarLog`);
       setShowStudentPicker(false);
     } catch (err) {
-      console.warn('Unable to create SayarLog assignment:', err);
-      toast('Unable to assign student in SayarLog', 'error');
+      console.error('SayarCheck: unable to create SayarLog assignment:', err);
+      const message = formatIntegrationError(
+        err,
+        'Unable to assign student in SayarLog.'
+      );
+      setPickerError(message);
+      toast(`Unable to assign ${student.name} in SayarLog: ${message}`, 'error');
     } finally {
       setAssigningStudentId(null);
     }
@@ -1421,6 +1457,15 @@ export function BuilderPage() {
               </button>
             </div>
 
+            {pickerError && (
+              <div
+                role="alert"
+                className="mt-4 rounded-2xl border border-[#A8323E]/25 bg-[#A8323E]/8 px-4 py-3 text-xs font-medium text-[#6E2430] break-words"
+              >
+                {pickerError}
+              </div>
+            )}
+
             <div className="mt-5 max-h-80 overflow-y-auto space-y-2">
               {loadingStudents ? (
                 <div className="flex items-center justify-center gap-2 py-8 text-sm text-[#575B66]">
@@ -1450,11 +1495,9 @@ export function BuilderPage() {
                             {student.nameMy}
                           </p>
                         )}
-                        {student.studentCode && (
-                          <p className="mt-0.5 font-mono text-[11px] text-[#6E2430]">
-                            {student.studentCode}
-                          </p>
-                        )}
+                        <p className="mt-0.5 font-mono text-[11px] text-[#6E2430]">
+                          {student.studentCode?.trim() || student.id}
+                        </p>
                       </div>
                       {assigningStudentId === student.id ? (
                         <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#6E2430]" />

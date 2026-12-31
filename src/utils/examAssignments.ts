@@ -4,7 +4,7 @@ export interface CreateExamAssignmentInput {
   id?: string;
   ownerId: string;
   studentId: string;
-  studentCode: string;
+  studentCode?: string;
   sessionId?: string;
   testId: string;
   shareCode: string;
@@ -18,18 +18,63 @@ export interface ExamAssignmentGradeUpdate {
   updatedAt: string;
 }
 
+function trimmed(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/** Removes undefined values recursively so Firestore never receives them. */
+export function stripUndefinedProperties<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefinedProperties(item)) as T;
+  }
+  if (
+    value &&
+    typeof value === 'object' &&
+    Object.getPrototypeOf(value) === Object.prototype
+  ) {
+    const result: Record<string, unknown> = {};
+    Object.entries(value as Record<string, unknown>).forEach(([key, entry]) => {
+      if (entry !== undefined) {
+        result[key] = stripUndefinedProperties(entry);
+      }
+    });
+    return result as T;
+  }
+  return value;
+}
+
+/** Formats a Firestore/UI error with its code so failures are actionable. */
+export function formatIntegrationError(
+  error: unknown,
+  fallback: string = 'Something went wrong.'
+): string {
+  if (error && typeof error === 'object') {
+    const record = error as { code?: unknown; message?: unknown };
+    const code = trimmed(record.code);
+    const message = trimmed(record.message);
+    if (code && message) {
+      return message.includes(code) ? message : `${code}: ${message}`;
+    }
+    if (message) return message;
+    if (code) return code;
+  }
+  if (typeof error === 'string' && error.trim()) return error.trim();
+  return fallback;
+}
+
 export function buildExamAssignmentPayload(
   input: CreateExamAssignmentInput & { id: string },
   now: string = new Date().toISOString()
 ): ExamAssignment {
+  const studentId = trimmed(input.studentId);
   const assignment: ExamAssignment = {
-    id: input.id,
-    ownerId: input.ownerId,
-    studentId: input.studentId,
-    studentCode: input.studentCode.trim(),
-    testId: input.testId,
-    shareCode: input.shareCode.trim().toUpperCase(),
-    title: input.title,
+    id: trimmed(input.id),
+    ownerId: trimmed(input.ownerId),
+    studentId,
+    studentCode: trimmed(input.studentCode) || studentId,
+    testId: trimmed(input.testId),
+    shareCode: trimmed(input.shareCode).toUpperCase(),
+    title: trimmed(input.title),
     firstAttemptId: null,
     score: null,
     maxScore: null,
@@ -38,11 +83,11 @@ export function buildExamAssignmentPayload(
     createdAt: now,
     updatedAt: now,
   };
-  const sessionId = input.sessionId?.trim();
+  const sessionId = trimmed(input.sessionId);
   if (sessionId) {
     assignment.sessionId = sessionId;
   }
-  return assignment;
+  return stripUndefinedProperties(assignment);
 }
 
 export function calculateAssignmentPercentage(score: number, maxScore: number): number {

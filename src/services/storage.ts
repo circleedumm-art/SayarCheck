@@ -9,7 +9,7 @@ import {
   setDoc,
   where,
 } from 'firebase/firestore';
-import { db, isFirebaseConfigured } from '../lib/firebase';
+import { auth, db, isFirebaseConfigured } from '../lib/firebase';
 import {
   createSeedSubmissions,
   createSeedTests,
@@ -207,14 +207,42 @@ export async function getTestByShareCode(shareCode: string, useDemo: boolean): P
   if (!normalized) return null;
 
   if (shouldUseFirestore(useDemo) && db) {
-    const q = query(
-      collection(db, 'tests'),
+    const testsRef = collection(db, 'tests');
+    const publishedQuery = query(
+      testsRef,
       where('shareCode', '==', normalized),
+      where('status', '==', 'published'),
       limit(1)
     );
-    const snap = await getDocs(q);
-    if (!snap.empty) {
-      return snap.docs[0].data() as Test;
+    const signedInUid = auth?.currentUser?.uid?.trim() ?? '';
+
+    if (signedInUid) {
+      const ownerQuery = query(
+        testsRef,
+        where('shareCode', '==', normalized),
+        where('ownerId', '==', signedInUid),
+        limit(1)
+      );
+      try {
+        const ownerSnap = await getDocs(ownerQuery);
+        if (!ownerSnap.empty) {
+          return ownerSnap.docs[0].data() as Test;
+        }
+      } catch (error) {
+        // The signed-in query can still be rejected by security rules; fall
+        // through to the public published-only query below.
+        console.warn(
+          'SayarCheck: owner share-code query failed; retrying published-only query.',
+          error
+        );
+      }
+    }
+
+    // Unauthenticated students (and fallback for signed-in non-owners) must
+    // constrain status so Firestore's static query check allows the read.
+    const publishedSnap = await getDocs(publishedQuery);
+    if (!publishedSnap.empty) {
+      return publishedSnap.docs[0].data() as Test;
     }
   }
 
@@ -281,10 +309,17 @@ export async function listSubmissionsForOwner(
 
 export async function listSubmissionsForTest(
   testId: string,
-  useDemo: boolean
+  useDemo: boolean,
+  ownerId?: string
 ): Promise<Submission[]> {
   if (shouldUseFirestore(useDemo) && db) {
-    const q = query(collection(db, 'submissions'), where('testId', '==', testId));
+    const q = ownerId
+      ? query(
+          collection(db, 'submissions'),
+          where('testId', '==', testId),
+          where('ownerId', '==', ownerId)
+        )
+      : query(collection(db, 'submissions'), where('testId', '==', testId));
     const snap = await getDocs(q);
     return snap.docs
       .map((d) => d.data() as Submission)
@@ -293,8 +328,23 @@ export async function listSubmissionsForTest(
   ensureDemoSeeded();
   const submissions = readJson<Submission[]>(SUBMISSIONS_KEY, []);
   return submissions
-    .filter((s) => s.testId === testId)
+    .filter((s) => s.testId === testId && (!ownerId || s.ownerId === ownerId))
     .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+}
+
+export async function getSubmissionById(
+  submissionId: string,
+  useDemo: boolean
+): Promise<Submission | null> {
+  const normalized = submissionId.trim();
+  if (!normalized) return null;
+  if (shouldUseFirestore(useDemo) && db) {
+    const snap = await getDoc(doc(db, 'submissions', normalized));
+    return snap.exists() ? (snap.data() as Submission) : null;
+  }
+  ensureDemoSeeded();
+  const submissions = readJson<Submission[]>(SUBMISSIONS_KEY, []);
+  return submissions.find((s) => s.id === normalized) ?? null;
 }
 
 export async function saveSubmission(

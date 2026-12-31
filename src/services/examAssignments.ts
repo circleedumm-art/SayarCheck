@@ -20,6 +20,7 @@ import {
   buildFirstAttemptUpdate,
   isFirstAttemptAllowed,
   isLinkedFirstAttempt,
+  stripUndefinedProperties,
   type CreateExamAssignmentInput,
 } from '../utils/examAssignments';
 
@@ -71,11 +72,23 @@ export async function createExamAssignment(
   useDemo: boolean
 ): Promise<ExamAssignment> {
   const id = input.id?.trim() || generateId('assign');
-  const assignment = buildExamAssignmentPayload({ ...input, id });
+  const studentId = (input.studentId || '').trim();
+  const studentCode = (input.studentCode || '').trim() || studentId;
+  const assignment = stripUndefinedProperties(
+    buildExamAssignmentPayload({ ...input, id, studentId, studentCode })
+  );
 
   if (useFirestore(useDemo) && db) {
-    await setDoc(doc(db, 'examAssignments', assignment.id), assignment);
-    return assignment;
+    try {
+      await setDoc(doc(db, 'examAssignments', assignment.id), assignment);
+      return assignment;
+    } catch (error) {
+      console.error(
+        `SayarCheck: failed to create exam assignment "${assignment.id}" in Firestore.`,
+        error
+      );
+      throw error;
+    }
   }
 
   const assignments = readJson<ExamAssignment[]>(ASSIGNMENTS_KEY, []);
@@ -169,10 +182,16 @@ export async function listAssignmentsByFirstAttempt(
   if (!submissionId) return [];
 
   if (useFirestore(useDemo) && db) {
-    const q = query(
-      collection(db, 'examAssignments'),
-      where('firstAttemptId', '==', submissionId)
-    );
+    const q = ownerId
+      ? query(
+          collection(db, 'examAssignments'),
+          where('firstAttemptId', '==', submissionId),
+          where('ownerId', '==', ownerId)
+        )
+      : query(
+          collection(db, 'examAssignments'),
+          where('firstAttemptId', '==', submissionId)
+        );
     const snap = await getDocs(q);
     return snap.docs
       .map((d) => d.data() as ExamAssignment)

@@ -35,6 +35,7 @@ import { KanoteCorner, LotusMandala, WovenBorder } from '../components/BurmeseMo
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import {
+  getSubmissionById,
   getTestById,
   listSubmissionsForTest,
   saveSubmission,
@@ -47,7 +48,10 @@ import {
   listAssignmentsByFirstAttempt,
   updateCheckedGradeOnAssignment,
 } from '../services/examAssignments';
-import { getSafeReturnTo } from '../utils/examAssignments';
+import {
+  formatIntegrationError,
+  getSafeReturnTo,
+} from '../utils/examAssignments';
 import {
   ALL_SKILLS,
   SKILL_LABELS,
@@ -102,28 +106,80 @@ export function ResultsPage() {
   const [test, setTest] = useState<Test | null>(null);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draftGrades, setDraftGrades] = useState<Record<string, ManualQuestionGrade>>({});
   const [savingGrade, setSavingGrade] = useState(false);
   const [showIntegrityDetails, setShowIntegrityDetails] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+    autoSelectedRef.current = false;
+    setSelectedId(null);
+
     const load = async () => {
-      if (!testId) return;
+      if (!testId) {
+        const message = 'This results link is missing a test id.';
+        console.error('SayarCheck: results route is missing testId.');
+        if (cancelled) return;
+        setTest(null);
+        setSubmissions([]);
+        setLoadError(message);
+        setLoading(false);
+        return;
+      }
       setLoading(true);
+      setLoadError(null);
       try {
         const [loadedTest, loadedSubs] = await Promise.all([
           getTestById(testId, isDemo),
-          listSubmissionsForTest(testId, isDemo),
+          listSubmissionsForTest(testId, isDemo, user?.uid),
         ]);
+        let nextSubs = loadedSubs;
+        if (
+          querySubmissionId &&
+          !nextSubs.some((submission) => submission.id === querySubmissionId)
+        ) {
+          try {
+            const linkedSubmission = await getSubmissionById(
+              querySubmissionId,
+              isDemo
+            );
+            if (linkedSubmission && linkedSubmission.testId === testId) {
+              nextSubs = [...nextSubs, linkedSubmission];
+            }
+          } catch (error) {
+            console.error(
+              `SayarCheck: failed to load linked submission "${querySubmissionId}":`,
+              error
+            );
+          }
+        }
+        if (cancelled) return;
         setTest(loadedTest);
-        setSubmissions(loadedSubs);
+        setSubmissions(nextSubs);
+      } catch (error) {
+        if (cancelled) return;
+        const message = formatIntegrationError(
+          error,
+          'Unable to load results for this test.'
+        );
+        console.error(
+          `SayarCheck: failed to load results for test "${testId}":`,
+          error
+        );
+        setTest(null);
+        setSubmissions([]);
+        setLoadError(message);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
     void load();
-  }, [testId, isDemo]);
+    return () => {
+      cancelled = true;
+    };
+  }, [testId, isDemo, user?.uid, querySubmissionId]);
 
   useEffect(() => {
     if (autoSelectedRef.current || loading || !querySubmissionId) return;
@@ -252,7 +308,17 @@ export function ResultsPage() {
       <AppShell>
         <div className="glass-card rounded-3xl p-12 text-center">
           <AlertCircle className="mx-auto h-10 w-10 text-[#DACCB6]" />
-          <h2 className="mt-3 text-lg font-bold text-[#1E2028]">Test not found</h2>
+          <h2 className="mt-3 text-lg font-bold text-[#1E2028]">
+            {loadError ? 'Unable to load results' : 'Test not found'}
+          </h2>
+          {loadError && (
+            <p
+              role="alert"
+              className="mx-auto mt-3 max-w-xl rounded-2xl border border-[#A8323E]/25 bg-[#A8323E]/8 px-4 py-3 text-xs font-medium text-[#6E2430] break-words"
+            >
+              {loadError}
+            </p>
+          )}
           <Link
             to="/dashboard"
             className="btn-brand mt-4 inline-flex items-center gap-2 rounded-full px-5 py-2 text-sm font-semibold"

@@ -4,10 +4,12 @@ import {
   buildExamAssignmentPayload,
   buildFirstAttemptUpdate,
   calculateAssignmentPercentage,
+  formatIntegrationError,
   getSafeReturnTo,
   isFirstAttemptAllowed,
   isLinkedFirstAttempt,
   mapSubmissionToAssignmentGrade,
+  stripUndefinedProperties,
 } from '../src/utils/examAssignments.ts';
 
 // 1. Assignment payload matches the shared SayarLog contract with initial nulls.
@@ -57,7 +59,52 @@ const withoutSession = buildExamAssignmentPayload(
   now
 );
 assert.equal('sessionId' in withoutSession, false);
-assert.equal(withoutSession.studentCode, '');
+assert.equal(withoutSession.studentCode, 'student_2');
+assert.equal(
+  Object.values(withoutSession).some((value) => value === undefined),
+  false
+);
+
+// Empty/whitespace sessionId and studentCode values are sanitized safely.
+const withBlankFields = buildExamAssignmentPayload(
+  {
+    id: 'assign_3',
+    ownerId: 'teacher_1',
+    studentId: 'student_3',
+    studentCode: '   ',
+    sessionId: '   ',
+    testId: 'test_1',
+    shareCode: 'exm511',
+    title: 'Quiz',
+  },
+  now
+);
+assert.equal('sessionId' in withBlankFields, false);
+assert.equal(withBlankFields.studentCode, 'student_3');
+assert.equal(withBlankFields.shareCode, 'EXM511');
+
+// Undefined properties are stripped recursively before Firestore writes.
+const stripped = stripUndefinedProperties({
+  id: 'assign_4',
+  sessionId: undefined,
+  nested: { keep: 'yes', drop: undefined },
+});
+assert.deepEqual(stripped, { id: 'assign_4', nested: { keep: 'yes' } });
+assert.equal('sessionId' in stripped, false);
+
+// Error formatting includes both the code and message when available.
+assert.equal(
+  formatIntegrationError({
+    code: 'permission-denied',
+    message: 'Missing or insufficient permissions.',
+  }),
+  'permission-denied: Missing or insufficient permissions.'
+);
+assert.equal(
+  formatIntegrationError({ message: 'Only a message.' }),
+  'Only a message.'
+);
+assert.equal(formatIntegrationError(null, 'Fallback message.'), 'Fallback message.');
 
 // 2. First-attempt guard: only null allows the first write.
 assert.equal(isFirstAttemptAllowed(null), true);

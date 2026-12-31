@@ -52,6 +52,7 @@ import {
 } from '../services/storage';
 import { isFirebaseConfigured } from '../lib/firebase';
 import { recordFirstAttemptOnAssignment } from '../services/examAssignments';
+import { formatIntegrationError } from '../utils/examAssignments';
 import {
   PORTAL_STRINGS,
   formatPointsLabel,
@@ -96,6 +97,7 @@ export function StudentPortalPage() {
   const [locale, setLocale] = useState<PortalLocale>(() => loadPortalLocale());
   const [stage, setStage] = useState<Stage>('loading');
   const [test, setTest] = useState<Test | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [attemptSeed, setAttemptSeed] = useState<string>(() => generateId('att'));
 
   const [studentName, setStudentName] = useState('');
@@ -157,48 +159,80 @@ export function StudentPortalPage() {
 
   // Load test by share code
   useEffect(() => {
+    let cancelled = false;
     const load = async () => {
       if (!shareCode) {
+        const message = 'This exam link is missing a share code.';
+        console.error('SayarCheck: student portal link is missing a share code.');
+        if (cancelled) return;
+        setTest(null);
+        setLoadError(message);
         setStage('not_found');
         return;
       }
-      setStage('loading');
-      const loaded = await getTestByShareCode(shareCode, !isFirebaseConfigured);
-      if (!loaded) {
-        setStage('not_found');
-        return;
+      if (!cancelled) {
+        setStage('loading');
+        setLoadError(null);
       }
-      if (loaded.status === 'closed' && !isPreview) {
+      try {
+        const loaded = await getTestByShareCode(shareCode, !isFirebaseConfigured);
+        if (cancelled) return;
+        if (!loaded) {
+          setTest(null);
+          setLoadError(
+            `No published exam found for share code "${shareCode.trim().toUpperCase()}".`
+          );
+          setStage('not_found');
+          return;
+        }
+        if (loaded.status === 'closed' && !isPreview) {
+          setTest(loaded);
+          setStage('closed');
+          return;
+        }
+
         setTest(loaded);
-        setStage('closed');
-        return;
-      }
 
-      setTest(loaded);
-
-      const draft = loadStudentDraft(loaded.shareCode);
-      if (draft && draft.studentName && !isPreview) {
-        setStudentName(draft.studentName);
-        setStudentRef(queryStudentRef || draft.studentRef || '');
-        setAssignId(queryAssign || draft.assign || '');
-        setAnswers(draft.answers ?? {});
-        setFlaggedIds(draft.flaggedIds ?? []);
-        setStartedAt(draft.startedAt);
-        setAttemptSeed(draft.attemptSeed || generateId('att'));
-        setDraftRestored(true);
-      } else {
-        setAttemptSeed(generateId('att'));
-        if (queryStudentRef && !isPreview) {
-          setStudentRef(queryStudentRef);
+        const draft = loadStudentDraft(loaded.shareCode);
+        if (draft && draft.studentName && !isPreview) {
+          setStudentName(draft.studentName);
+          setStudentRef(queryStudentRef || draft.studentRef || '');
+          setAssignId(queryAssign || draft.assign || '');
+          setAnswers(draft.answers ?? {});
+          setFlaggedIds(draft.flaggedIds ?? []);
+          setStartedAt(draft.startedAt);
+          setAttemptSeed(draft.attemptSeed || generateId('att'));
+          setDraftRestored(true);
+        } else {
+          setAttemptSeed(generateId('att'));
+          if (queryStudentRef && !isPreview) {
+            setStudentRef(queryStudentRef);
+          }
+          if (queryAssign && !isPreview) {
+            setAssignId(queryAssign);
+          }
         }
-        if (queryAssign && !isPreview) {
-          setAssignId(queryAssign);
-        }
-      }
 
-      setStage('join');
+        setStage('join');
+      } catch (error) {
+        if (cancelled) return;
+        const message = formatIntegrationError(
+          error,
+          'Unable to load this exam link.'
+        );
+        console.error(
+          `SayarCheck: failed to load shared exam "${shareCode}":`,
+          error
+        );
+        setTest(null);
+        setLoadError(message);
+        setStage('not_found');
+      }
     };
     void load();
+    return () => {
+      cancelled = true;
+    };
   }, [shareCode, isPreview, queryStudentRef, queryAssign]);
 
   // Keep the SayarLog link context in sync on the join screen.
@@ -546,6 +580,14 @@ export function StudentPortalPage() {
           <p className="mt-2 text-sm text-[#575B66]">
             <span className="font-mono font-bold text-[#6E2430]">{shareCode}</span>
           </p>
+          {loadError && (
+            <p
+              role="alert"
+              className="mt-3 rounded-2xl border border-[#A8323E]/25 bg-[#A8323E]/8 px-4 py-3 text-xs font-medium text-[#6E2430] break-words"
+            >
+              {loadError}
+            </p>
+          )}
           <Link
             to="/"
             lang={isMyUI ? 'my' : 'en'}
