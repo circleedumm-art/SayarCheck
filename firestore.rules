@@ -1,0 +1,410 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    function ownerMatches(data) {
+      return signedIn() && data.get('ownerId', '') == uid();
+    }
+
+    // Public student submission validation. A student opening a share link is
+    // not signed in, so creating a submission (and recording its first attempt
+    // on the linked exam assignment) must be allowed with strict shape checks.
+    function validSubmissionData(data, submissionId) {
+      return data.id == submissionId
+        && data.keys().hasOnly([
+          'id',
+          'testId',
+          'ownerId',
+          'studentName',
+          'studentRef',
+          'studentCode',
+          'answers',
+          'manualGrades',
+          'autoScore',
+          'manualScore',
+          'totalPossibleScore',
+          'percentage',
+          'skillBreakdown',
+          'status',
+          'integrityLog',
+          'startedAt',
+          'submittedAt'
+        ])
+        && data.id is string
+        && data.id.size() > 0
+        && data.id.size() <= 128
+        && data.testId is string
+        && data.testId.size() > 0
+        && data.testId.size() <= 128
+        && data.testId.matches('^[A-Za-z0-9_-]+$')
+        && data.ownerId is string
+        && data.ownerId.size() > 0
+        && data.ownerId.size() <= 128
+        && data.studentName is string
+        && data.studentName.size() > 0
+        && data.studentName.size() <= 200
+        && data.get('studentRef', '') is string
+        && data.get('studentRef', '').size() <= 200
+        && data.get('studentCode', '') is string
+        && data.get('studentCode', '').size() <= 200
+        && data.answers is map
+        && data.get('manualGrades', {}) is map
+        && data.autoScore is number
+        && data.autoScore >= 0
+        && data.manualScore is number
+        && data.manualScore >= 0
+        && data.totalPossibleScore is number
+        && data.totalPossibleScore >= 0
+        && data.percentage is number
+        && data.percentage >= 0
+        && data.percentage <= 100
+        && data.skillBreakdown is map
+        && data.status in ['auto_graded', 'pending_review', 'graded']
+        && data.get('integrityLog', {}) is map
+        && data.startedAt is string
+        && data.startedAt.size() > 0
+        && data.startedAt.size() <= 64
+        && data.submittedAt is string
+        && data.submittedAt.size() > 0
+        && data.submittedAt.size() <= 64;
+    }
+
+    function submissionBelongsToPublishedTest(data) {
+      return exists(/databases/$(database)/documents/tests/$(data.testId))
+        && get(/databases/$(database)/documents/tests/$(data.testId)).data.status == 'published'
+        && get(/databases/$(database)/documents/tests/$(data.testId)).data.ownerId == data.ownerId;
+    }
+
+    function isPublicFirstAttemptUpdate() {
+      return resource.data.get('firstAttemptId', null) == null
+        && request.resource.data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'studentId',
+          'studentCode',
+          'sessionId',
+          'testId',
+          'shareCode',
+          'title',
+          'firstAttemptId',
+          'score',
+          'maxScore',
+          'percentage',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'firstAttemptId',
+          'score',
+          'maxScore',
+          'percentage',
+          'status',
+          'updatedAt'
+        ])
+        && request.resource.data.get('ownerId', '') is string
+        && request.resource.data.get('ownerId', '').size() > 0
+        && request.resource.data.get('testId', '') is string
+        && request.resource.data.get('testId', '').size() > 0
+        && request.resource.data.firstAttemptId is string
+        && request.resource.data.firstAttemptId.size() > 0
+        && request.resource.data.firstAttemptId.size() <= 128
+        && request.resource.data.score is number
+        && request.resource.data.score >= 0
+        && request.resource.data.maxScore is number
+        && request.resource.data.maxScore >= 0
+        && request.resource.data.percentage is number
+        && request.resource.data.percentage >= 0
+        && request.resource.data.percentage <= 100
+        && request.resource.data.status == 'submitted'
+        && request.resource.data.updatedAt is string
+        && request.resource.data.updatedAt.size() > 0
+        && exists(/databases/$(database)/documents/submissions/$(request.resource.data.firstAttemptId))
+        && get(/databases/$(database)/documents/submissions/$(request.resource.data.firstAttemptId)).data.id == request.resource.data.firstAttemptId
+        && get(/databases/$(database)/documents/submissions/$(request.resource.data.firstAttemptId)).data.testId == request.resource.data.testId
+        && get(/databases/$(database)/documents/submissions/$(request.resource.data.firstAttemptId)).data.ownerId == request.resource.data.ownerId;
+    }
+
+    // Per-user profile and future nested notebook storage.
+    match /users/{userId} {
+      allow read, write: if signedIn() && uid() == userId;
+
+      match /{collection}/{docId} {
+        allow read, write: if signedIn() && uid() == userId;
+      }
+    }
+
+    // Actual SayarLog notebook collections. Every record is stamped with
+    // `ownerId` = the signed-in Firebase Auth UID, and each account can only
+    // read or modify its own notebook. Guest mode never touches Firestore.
+    match /groups/{docId} {
+      allow read: if ownerMatches(resource.data);
+      allow create: if signedIn() && request.resource.data.get('ownerId', '') == uid();
+      allow update: if ownerMatches(resource.data)
+        && request.resource.data.get('ownerId', '') == uid();
+      allow delete: if ownerMatches(resource.data);
+    }
+
+    match /students/{docId} {
+      allow read: if ownerMatches(resource.data);
+      allow create: if signedIn() && request.resource.data.get('ownerId', '') == uid();
+      allow update: if ownerMatches(resource.data)
+        && request.resource.data.get('ownerId', '') == uid();
+      allow delete: if ownerMatches(resource.data);
+    }
+
+    match /sessions/{docId} {
+      allow read: if ownerMatches(resource.data);
+      allow create: if signedIn() && request.resource.data.get('ownerId', '') == uid();
+      allow update: if ownerMatches(resource.data)
+        && request.resource.data.get('ownerId', '') == uid();
+      allow delete: if ownerMatches(resource.data);
+    }
+
+    // Shared SayarLog <-> SayarCheck exam assignments owned by the teacher.
+    match /examAssignments/{docId} {
+      allow read: if ownerMatches(resource.data);
+      allow create: if signedIn() && request.resource.data.get('ownerId', '') == uid();
+      allow update: if (ownerMatches(resource.data)
+        && request.resource.data.get('ownerId', '') == uid()
+        // Once recorded, the first attempt cannot be cleared or replaced by a retake.
+        && (
+          resource.data.get('firstAttemptId', null) == null
+          || request.resource.data.get('firstAttemptId', null)
+            == resource.data.get('firstAttemptId', null)
+        ))
+        // Public student flow may only record its linked first attempt once.
+        || isPublicFirstAttemptUpdate();
+      allow delete: if ownerMatches(resource.data);
+    }
+
+    // Teacher-owned SayarCheck tests and submissions. Public/anonymous student
+    // access (reading a published test and creating a submission via
+    // /t/:shareCode) will be finalized before deploying these rules so the
+    // student flow never breaks.
+    match /tests/{docId} {
+      allow read: if ownerMatches(resource.data) || resource.data.status == 'published';
+      allow create: if signedIn() && request.resource.data.get('ownerId', '') == uid();
+      allow update: if ownerMatches(resource.data)
+        && request.resource.data.get('ownerId', '') == uid();
+      allow delete: if ownerMatches(resource.data);
+    }
+
+    match /submissions/{docId} {
+      allow read: if ownerMatches(resource.data);
+      // Public students may create a validated submission for a published test.
+      // Updates remain teacher-only so a submission cannot be tampered with.
+      allow create: if validSubmissionData(request.resource.data, docId)
+        && submissionBelongsToPublishedTest(request.resource.data);
+      allow update: if ownerMatches(resource.data)
+        && request.resource.data.get('ownerId', '') == uid();
+      allow delete: if ownerMatches(resource.data);
+    }
+
+    // Integration documents are keyed by their owner's UID, so the document
+    // ID itself is the owner identity.
+    match /integrations/{ownerId} {
+      allow read, write: if signedIn() && request.auth.uid == ownerId;
+    }
+
+    // -----------------------------------------------------------------------
+    // SayarCheck Live Group Play
+    // -----------------------------------------------------------------------
+    function validRoomCode(code) {
+      return code is string && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function liveRoom(roomCode) {
+      return get(/databases/$(database)/documents/liveSessions/$(roomCode)).data;
+    }
+
+    function isLiveHost(roomCode) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/liveSessions/$(roomCode))
+        && liveRoom(roomCode).ownerId == uid();
+    }
+
+    function validLiveSessionCreate(data, roomCode) {
+      return signedIn()
+        && validRoomCode(roomCode)
+        && data.keys().hasOnly([
+          'id',
+          'roomCode',
+          'testId',
+          'ownerId',
+          'title',
+          'mode',
+          'status',
+          'currentIndex',
+          'questionStartedAt',
+          'questionDurationMs',
+          'createdAt',
+          'updatedAt',
+          'questions'
+        ])
+        && data.id == roomCode
+        && data.roomCode == roomCode
+        && data.ownerId == uid()
+        && data.testId is string
+        && data.testId.size() > 0
+        && data.testId.size() <= 128
+        && data.title is string
+        && data.title.size() <= 200
+        && data.mode in ['quiz', 'assessment', 'exam']
+        && data.status in ['lobby', 'question', 'reveal', 'podium']
+        && data.currentIndex is number
+        && data.currentIndex >= 0
+        && data.questionStartedAt is number
+        && data.questionDurationMs is number
+        && data.questionDurationMs > 0
+        && data.createdAt is number
+        && data.updatedAt is number
+        && data.questions is list
+        && data.questions.size() > 0
+        && data.questions.size() <= 200;
+    }
+
+    function validLiveSessionUpdate() {
+      return ownerMatches(resource.data)
+        && request.resource.data.ownerId == uid()
+        && request.resource.data.keys().hasOnly([
+          'id',
+          'roomCode',
+          'testId',
+          'ownerId',
+          'title',
+          'mode',
+          'status',
+          'currentIndex',
+          'questionStartedAt',
+          'questionDurationMs',
+          'createdAt',
+          'updatedAt',
+          'questions',
+          'summarySavedAt'
+        ])
+        && request.resource.data.status in ['lobby', 'question', 'reveal', 'podium']
+        && request.resource.data.currentIndex is number
+        && request.resource.data.currentIndex >= 0
+        && request.resource.data.questionStartedAt is number
+        && request.resource.data.updatedAt is number
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status',
+          'currentIndex',
+          'questionStartedAt',
+          'updatedAt',
+          'summarySavedAt'
+        ]);
+    }
+
+    function validLivePlayerCreate(data, playerId) {
+      return data.keys().hasOnly([
+          'id',
+          'nickname',
+          'studentCode',
+          'joinedAt',
+          'score',
+          'streak',
+          'correctCount',
+          'answers'
+        ])
+        && data.id == playerId
+        && data.id is string
+        && data.id.size() > 0
+        && data.id.size() <= 128
+        && data.nickname is string
+        && data.nickname.size() > 0
+        && data.nickname.size() <= 40
+        && data.get('studentCode', '') is string
+        && data.get('studentCode', '').size() <= 40
+        && data.joinedAt is number
+        && data.score == 0
+        && data.streak == 0
+        && data.correctCount == 0
+        && data.answers is map
+        && data.answers.size() == 0;
+    }
+
+    // A player may only append one locked answer at a time. Identity fields and
+    // previous answers are immutable, and the score can only grow by at most one
+    // speed-based award (<= 1000 points). Correctness is computed client-side in
+    // the same Firestore transaction that appends the answer.
+    function validLivePlayerAnswerUpdate() {
+      return request.resource.data.keys().hasOnly([
+          'id',
+          'nickname',
+          'studentCode',
+          'joinedAt',
+          'score',
+          'streak',
+          'correctCount',
+          'answers'
+        ])
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.nickname == resource.data.nickname
+        && request.resource.data.get('studentCode', '') == resource.data.get('studentCode', '')
+        && request.resource.data.joinedAt == resource.data.joinedAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'score',
+          'streak',
+          'correctCount',
+          'answers'
+        ])
+        && request.resource.data.score is number
+        && request.resource.data.score >= resource.data.score
+        && request.resource.data.score - resource.data.score <= 1000
+        && request.resource.data.streak is number
+        && request.resource.data.streak >= 0
+        && (
+          request.resource.data.streak == 0
+          || request.resource.data.streak == resource.data.streak + 1
+        )
+        && request.resource.data.correctCount is number
+        && request.resource.data.correctCount >= resource.data.correctCount
+        && request.resource.data.correctCount - resource.data.correctCount <= 1
+        && request.resource.data.answers is map
+        && request.resource.data.answers.size() == resource.data.answers.size() + 1
+        && request.resource.data.answers.diff(resource.data.answers).removedKeys().size() == 0
+        && request.resource.data.answers.diff(resource.data.answers).changedKeys().size() == 0
+        && request.resource.data.answers.diff(resource.data.answers).addedKeys().size() == 1;
+    }
+
+    match /liveSessions/{roomCode} {
+      // Public read so students scanning the QR code can join and follow the game.
+      allow read: if validRoomCode(roomCode);
+      // Only the signed-in teacher who owns the test can create the room.
+      allow create: if validLiveSessionCreate(request.resource.data, roomCode);
+      // Only the host can start questions, reveal answers, or finish the game.
+      allow update: if isLiveHost(roomCode) && validLiveSessionUpdate();
+      allow delete: if isLiveHost(roomCode);
+
+      match /players/{playerId} {
+        // Host needs the full player list for lobby/leaderboard; students also
+        // need public reads so they can see live rank between questions.
+        allow read: if validRoomCode(roomCode);
+
+        // Anonymous QR join: any player can create their own profile while the
+        // room exists and is still in lobby/question/reveal (not finished).
+        allow create: if validRoomCode(roomCode)
+          && exists(/databases/$(database)/documents/liveSessions/$(roomCode))
+          && liveRoom(roomCode).status in ['lobby', 'question', 'reveal']
+          && validLivePlayerCreate(request.resource.data, playerId);
+
+        // Students submit answers anonymously in a transactional update. The
+        // host may also update a player record during cleanup.
+        allow update: if validRoomCode(roomCode)
+          && exists(/databases/$(database)/documents/liveSessions/$(roomCode))
+          && validLivePlayerAnswerUpdate();
+
+        allow delete: if isLiveHost(roomCode);
+      }
+    }
+  }
+}

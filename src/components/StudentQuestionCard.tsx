@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { Check, CheckCircle2, XCircle, ArrowLeft, ArrowRight, Bookmark, Lightbulb } from 'lucide-react';
 import {
   type AnswerValue,
@@ -69,6 +70,7 @@ export function StudentQuestionCard({
   isActive = false,
 }: StudentQuestionCardProps) {
   const { myanmarNumerals } = useTheme();
+  const reducedMotion = useReducedMotion();
   const showMyDigits = myanmarNumerals && locale !== 'en';
   const isManual = isManualReviewQuestion(question.type);
   const result =
@@ -399,11 +401,13 @@ export function StudentQuestionCard({
               : 'border-[#1E2028]/10 bg-white/70 hover:border-[#2D6A6E]/40 hover:bg-[#DCECEF]/40 text-[#1E2028]';
 
             return (
-              <button
+              <motion.button
                 key={opt.id}
                 type="button"
                 onClick={() => onChange(opt.id)}
                 aria-pressed={selected}
+                whileTap={reducedMotion ? undefined : { scale: 0.985 }}
+                transition={{ type: 'spring', stiffness: 560, damping: 30 }}
                 className={`press-bounce w-full min-h-[52px] flex items-center gap-3.5 border-2 px-4 py-3.5 text-left text-sm cursor-pointer ${
                   isQuiz ? 'rounded-2xl font-medium' : isExam ? 'rounded-xl' : 'rounded-xl'
                 } ${optionStyle} ${selected && isQuiz ? 'animate-snap-pop' : ''}`}
@@ -445,7 +449,7 @@ export function StudentQuestionCard({
                     </span>
                   )}
                 </span>
-              </button>
+              </motion.button>
             );
           })}
         </div>
@@ -470,11 +474,13 @@ export function StudentQuestionCard({
               : 'border-[#1E2028]/10 bg-white/70 hover:border-[#2D6A6E]/40 text-[#1E2028]';
 
             return (
-              <button
+              <motion.button
                 key={opt.id}
                 type="button"
                 onClick={() => toggleMulti(opt.id)}
                 aria-pressed={selected}
+                whileTap={reducedMotion ? undefined : { scale: 0.985 }}
+                transition={{ type: 'spring', stiffness: 560, damping: 30 }}
                 className={`press-bounce w-full min-h-[52px] flex items-center gap-3.5 border-2 px-4 py-3.5 text-left text-sm cursor-pointer ${
                   isQuiz ? 'rounded-2xl font-medium' : isExam ? 'rounded-xl' : 'rounded-xl'
                 } ${optionStyle} ${selected && isQuiz ? 'animate-snap-pop' : ''}`}
@@ -505,7 +511,7 @@ export function StudentQuestionCard({
                     </span>
                   )}
                 </span>
-              </button>
+              </motion.button>
             );
           })}
         </div>

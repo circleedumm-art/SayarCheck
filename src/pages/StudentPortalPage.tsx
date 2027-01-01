@@ -9,6 +9,12 @@ import {
 } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
+  AnimatePresence,
+  LayoutGroup,
+  motion,
+  useReducedMotion,
+} from 'motion/react';
+import {
   AlertCircle,
   AlertTriangle,
   ArrowRight,
@@ -19,6 +25,8 @@ import {
   Columns2,
   Eye,
   Flame,
+  Focus,
+  List,
   Keyboard,
   Loader2,
   Lock,
@@ -32,12 +40,16 @@ import {
   ShieldCheck,
   Sparkles,
   Trophy,
+  X,
   XCircle,
 } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { ModeBadge, SkillBadge } from '../components/Badges';
 import { ConfettiBurst } from '../components/ConfettiBurst';
-import { CountUp } from '../components/CountUp';
+import { ScoreRing } from '../components/ScoreRing';
+import { SoundTogglePills } from '../components/SoundTogglePills';
+import { useSoundPreferences } from '../hooks/useSoundPreferences';
+import { soundEngine } from '../utils/soundEngine';
 import { KanoteCorner, LotusMandala, WovenBorder } from '../components/BurmeseMotifs';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { AudioPlayer } from '../components/AudioPlayer';
@@ -145,6 +157,13 @@ export function StudentPortalPage() {
   const [readingLayout, setReadingLayout] = useState<
     Record<string, 'split' | 'stacked'>
   >({});
+  const [viewMode, setViewMode] = useState<'scroll' | 'focus'>('scroll');
+  const [focusIndex, setFocusIndex] = useState(0);
+  const [focusDirection, setFocusDirection] = useState<1 | -1>(1);
+  const [navigatorOpen, setNavigatorOpen] = useState(false);
+  const reducedMotion = useReducedMotion();
+
+  useSoundPreferences(test?.mode);
 
   const submittedRef = useRef(false);
   const submitFnRef = useRef<() => Promise<void>>(async () => {});
@@ -466,6 +485,9 @@ export function StudentPortalPage() {
       }
       setSubmission(cleanRecord);
       setStage('complete');
+      if (test.mode !== 'exam') {
+        soundEngine.playSfx('fanfare');
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) {
       submittedRef.current = false;
@@ -528,6 +550,9 @@ export function StudentPortalPage() {
     const interval = window.setInterval(() => {
       const next = calcRemaining();
       setSecondsLeft(next);
+      if (next > 0 && next <= 5 && test.mode !== 'exam') {
+        soundEngine.playSfx('tick');
+      }
       if (next <= 0) {
         window.clearInterval(interval);
         if (test.mode === 'exam') {
@@ -539,11 +564,54 @@ export function StudentPortalPage() {
     return () => window.clearInterval(interval);
   }, [stage, test, startedAt, submitTest]);
 
-  const scrollToQuestion = useCallback((qId: string) => {
-    setActiveQuestionId(qId);
-    const el = document.getElementById(`student-q-${qId}`);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, []);
+  const scrollToQuestion = useCallback(
+    (qId: string) => {
+      const targetIdx = allQuestions.findIndex((q) => q.id === qId);
+      setActiveQuestionId(qId);
+      if (viewMode === 'focus') {
+        if (targetIdx >= 0) {
+          setFocusDirection(targetIdx >= focusIndex ? 1 : -1);
+          setFocusIndex(targetIdx);
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      const el = document.getElementById(`student-q-${qId}`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    },
+    [allQuestions, viewMode, focusIndex]
+  );
+
+  const goToFocusIndex = useCallback(
+    (nextIndex: number) => {
+      if (allQuestions.length === 0) return;
+      const clamped = Math.max(0, Math.min(allQuestions.length - 1, nextIndex));
+      setFocusDirection(clamped >= focusIndex ? 1 : -1);
+      setFocusIndex(clamped);
+      setActiveQuestionId(allQuestions[clamped].id);
+      setNavigatorOpen(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [allQuestions, focusIndex]
+  );
+
+  const switchViewMode = (next: 'scroll' | 'focus') => {
+    setViewMode(next);
+    if (next === 'focus') {
+      const currentIdx = activeQuestionId
+        ? allQuestions.findIndex((q) => q.id === activeQuestionId)
+        : 0;
+      setFocusIndex(currentIdx >= 0 ? currentIdx : 0);
+    } else {
+      setNavigatorOpen(false);
+      window.setTimeout(() => {
+        if (activeQuestionId) {
+          const el = document.getElementById(`student-q-${activeQuestionId}`);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 80);
+    }
+  };
 
   // Keyboard Next / Prev navigation inside the test room
   useEffect(() => {
@@ -625,6 +693,24 @@ export function StudentPortalPage() {
     if (checkedMap[qId]) {
       setCheckedMap((prev) => ({ ...prev, [qId]: false }));
     }
+    if (val !== undefined && test?.mode !== 'exam') {
+      const question = allQuestions.find((q) => q.id === qId);
+      const silentTypes: Question['type'][] = [
+        'short_answer',
+        'long_answer',
+        'audio_response',
+      ];
+      if (question && !silentTypes.includes(question.type)) {
+        soundEngine.playSfx('select');
+      }
+    }
+  };
+
+  const handleCheckQuestion = (question: Question) => {
+    setCheckedMap((prev) => ({ ...prev, [question.id]: true }));
+    if (test?.mode === 'exam') return;
+    const result = gradeQuestion(question, answers[question.id]);
+    soundEngine.playSfx(result.isCorrect ? 'correct' : 'wrong');
   };
 
   const toggleFlag = (qId: string) => {
@@ -806,6 +892,7 @@ export function StudentPortalPage() {
             <Logo size="md" subtle={isExam} />
           </Link>
           <div className="flex items-center gap-2.5">
+            <SoundTogglePills mode={test.mode} compact />
             <LanguageSwitcher
               locale={locale}
               onChange={handleLocaleChange}
@@ -1037,17 +1124,20 @@ export function StudentPortalPage() {
 
     return (
       <div className={`min-h-screen ${pageBg} py-8 px-4 ${isExam ? 'exam-calm' : ''}`}>
-        <ConfettiBurst active={Boolean(isQuiz) && !hasPendingReview} />
+        <ConfettiBurst active={Boolean(isQuiz) && !isExam && !hasPendingReview} />
 
         <div className="mx-auto max-w-2xl space-y-6 animate-fade-in-up">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Logo size="md" subtle={isExam} />
-            <LanguageSwitcher
-              locale={locale}
-              onChange={handleLocaleChange}
-              compact
-              tone={test.mode}
-            />
+            <div className="flex items-center gap-2">
+              <SoundTogglePills mode={test.mode} compact />
+              <LanguageSwitcher
+                locale={locale}
+                onChange={handleLocaleChange}
+                compact
+                tone={test.mode}
+              />
+            </div>
           </div>
 
           <div
@@ -1145,13 +1235,7 @@ export function StudentPortalPage() {
             )}
 
             {!hasPendingReview && (
-              <div
-                className={`mt-6 inline-flex flex-col items-center rounded-2xl border px-8 py-5 ${
-                  isQuiz
-                    ? 'border-[#C86D2D]/25 bg-[#F6E6D4]/55'
-                    : 'border-[#1E2028]/10 bg-white/70'
-                }`}
-              >
+              <div className="mt-6 flex flex-col items-center">
                 <span
                   lang={isMyUI ? 'my' : 'en'}
                   className={`text-xs font-bold text-[#575B66] ${
@@ -1160,24 +1244,25 @@ export function StudentPortalPage() {
                 >
                   {pickText(PORTAL_STRINGS.complete.yourScore, locale)}
                 </span>
-                <span
-                  className={`mt-1 text-4xl font-extrabold ${
-                    passed ? 'text-[#2D6A6E]' : 'text-[#1E2028]'
-                  }`}
-                >
-                  <CountUp value={submission.percentage} suffix="%" />
-                </span>
+                <div className="mt-2">
+                  <ScoreRing
+                    percentage={submission.percentage}
+                    passed={passed}
+                    tone={isExam ? 'exam' : 'neutral'}
+                    ariaLabel={`${Math.round(submission.percentage)}%`}
+                  />
+                </div>
                 {showMyDigits && (
                   <span
                     lang="my"
-                    className="font-my mt-0.5 text-xs font-semibold text-[var(--sc-primary)]/80"
+                    className="font-my mt-1 text-xs font-semibold text-[var(--sc-primary)]/80"
                   >
                     {toMyanmarDigits(submission.percentage)}%
                   </span>
                 )}
                 <span
                   lang={isMyUI ? 'my' : 'en'}
-                  className={`mt-0.5 text-xs font-medium text-[#575B66] ${
+                  className={`mt-1 text-xs font-medium text-[#575B66] ${
                     isMyUI ? 'font-my' : ''
                   }`}
                 >
@@ -1570,6 +1655,71 @@ export function StudentPortalPage() {
         }`}
       >
         <div className="space-y-8">
+          {/* Layout Mode + Sound Toolbar */}
+          <div className="flex flex-wrap items-center gap-2">
+            <LayoutGroup id="student-view-toggle">
+              <div
+                className="glass-pill inline-flex items-center gap-0.5 rounded-full p-0.5"
+                role="group"
+                aria-label="Question layout"
+              >
+                {(['scroll', 'focus'] as const).map((modeOption) => {
+                  const active = viewMode === modeOption;
+                  return (
+                    <button
+                      key={modeOption}
+                      type="button"
+                      onClick={() => switchViewMode(modeOption)}
+                      aria-pressed={active}
+                      className={`relative inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold cursor-pointer transition-colors ${
+                        active
+                          ? 'text-[var(--sc-primary)]'
+                          : 'sc-muted hover:sc-ink'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="student-view-pill"
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 rounded-full border border-[var(--sc-border)] bg-[var(--sc-surface-strong)] shadow-xs"
+                          transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                        />
+                      )}
+                      {modeOption === 'scroll' ? (
+                        <Rows2 className="relative z-10 h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <Focus className="relative z-10 h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span className="relative z-10">
+                        {modeOption === 'scroll' ? 'Scroll All' : 'Focus Mode'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </LayoutGroup>
+
+            {viewMode === 'focus' && allQuestions.length > 0 && (
+              <>
+                <span className="glass-pill inline-flex min-h-9 items-center rounded-full px-3 py-1.5 text-[11px] font-bold sc-ink">
+                  {focusIndex + 1} / {allQuestions.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setNavigatorOpen(true)}
+                  className="glass-pill press-bounce inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold sc-ink hover:text-[var(--sc-primary)] cursor-pointer"
+                >
+                  <List className="h-3.5 w-3.5 shrink-0" />
+                  Questions
+                </button>
+              </>
+            )}
+
+            <div className="ml-auto">
+              <SoundTogglePills mode={test.mode} compact />
+            </div>
+          </div>
+
           {submitError && (
             <div
               role="alert"
@@ -1670,7 +1820,243 @@ export function StudentPortalPage() {
           )}
 
           {/* Sections & Questions */}
-          {orderedSections.map((section) => {
+          {viewMode === 'focus' && allQuestions.length > 0 ? (
+            (() => {
+              const focusQuestion =
+                allQuestions[Math.min(focusIndex, allQuestions.length - 1)];
+              const focusSection = orderedSections.find((sec) =>
+                sec.questions.some((q) => q.id === focusQuestion.id)
+              );
+              const focusSecTitle = focusSection
+                ? resolveContent(focusSection.title, focusSection.titleMy, locale)
+                : null;
+              const focusPassage =
+                focusSection?.passage?.trim()
+                  ? resolveContent(
+                      focusSection.passage,
+                      focusSection.passageMy,
+                      locale
+                    )
+                  : null;
+              return (
+                <div className="space-y-5">
+                  {focusSection && focusSecTitle && (
+                    <div
+                      className={`${
+                        isExam
+                          ? 'border-b-2 border-[#261C21] pb-2'
+                          : isQuiz
+                          ? 'px-1'
+                          : 'border-b border-[#1E2028]/12 pb-3'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <h2
+                          lang={focusSecTitle.primaryLang}
+                          className={`font-bold text-[#1E2028] ${
+                            focusSecTitle.primaryLang === 'my' ? 'font-my' : ''
+                          } ${
+                            isQuiz
+                              ? 'text-lg'
+                              : isExam
+                              ? 'text-sm uppercase tracking-wide'
+                              : 'text-base'
+                          }`}
+                        >
+                          {focusSecTitle.primary}
+                        </h2>
+                        {!isExam && focusSection && (
+                          <SkillBadge skill={focusSection.skill} locale={locale} />
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {focusSection?.audioUrl && (
+                    <AudioPlayer
+                      src={focusSection.audioUrl}
+                      maxPlays={focusSection.maxAudioPlays}
+                      storageKey={`sayarcheck_audio_${test.shareCode}_sec_${focusSection.id}`}
+                      locale={locale}
+                      mode={test.mode}
+                    />
+                  )}
+
+                  {focusPassage && (
+                    <details
+                      open
+                      className={`p-4 sm:p-5 ${
+                        isExam
+                          ? 'glass-card-exam rounded-2xl'
+                          : 'glass-card rounded-3xl'
+                      }`}
+                    >
+                      <summary
+                        lang={isMyUI ? 'my' : 'en'}
+                        className={`flex cursor-pointer items-center gap-2 text-xs font-bold text-[#575B66] ${
+                          locale === 'en' ? 'uppercase tracking-wider' : 'font-my'
+                        }`}
+                      >
+                        <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#6E2430]" />
+                        {pickText(PORTAL_STRINGS.room.readingPassage, locale)}
+                      </summary>
+                      <p
+                        lang={focusPassage.primaryLang}
+                        className={`mt-3 max-h-56 overflow-y-auto whitespace-pre-line text-sm text-[#1E2028] ${
+                          focusPassage.primaryLang === 'my' ? 'font-my' : 'leading-relaxed'
+                        } ${
+                          isExam && test.settings.blockCopyPaste ? 'select-none' : ''
+                        }`}
+                      >
+                        {focusPassage.primary}
+                      </p>
+                      {focusPassage.secondary && (
+                        <p
+                          lang="my"
+                          className="font-my mt-2 whitespace-pre-line text-xs text-[#575B66]"
+                        >
+                          {focusPassage.secondary}
+                        </p>
+                      )}
+                    </details>
+                  )}
+
+                  <AnimatePresence mode="wait" initial={false} custom={focusDirection}>
+                    <motion.div
+                      key={focusQuestion.id}
+                      custom={focusDirection}
+                      initial={
+                        reducedMotion
+                          ? false
+                          : { opacity: 0, x: focusDirection > 0 ? 36 : -36 }
+                      }
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={
+                        reducedMotion
+                          ? { opacity: 0 }
+                          : { opacity: 0, x: focusDirection > 0 ? -28 : 28 }
+                      }
+                      transition={
+                        reducedMotion
+                          ? { duration: 0 }
+                          : { type: 'spring', stiffness: 360, damping: 34 }
+                      }
+                    >
+                      <StudentQuestionCard
+                        question={focusQuestion}
+                        number={focusIndex + 1}
+                        totalQuestions={allQuestions.length}
+                        mode={test.mode}
+                        locale={locale}
+                        shareCode={test.shareCode}
+                        value={answers[focusQuestion.id]}
+                        onChange={(val) =>
+                          handleAnswerChange(focusQuestion.id, val)
+                        }
+                        showInstantFeedback={
+                          Boolean(isQuiz) && test.settings.showInstantFeedback
+                        }
+                        checked={Boolean(checkedMap[focusQuestion.id])}
+                        onCheck={() => handleCheckQuestion(focusQuestion)}
+                        onPrev={
+                          focusIndex > 0
+                            ? () => goToFocusIndex(focusIndex - 1)
+                            : undefined
+                        }
+                        onNext={
+                          focusIndex < allQuestions.length - 1
+                            ? () => goToFocusIndex(focusIndex + 1)
+                            : undefined
+                        }
+                        isFlagged={flaggedSet.has(focusQuestion.id)}
+                        onToggleFlag={() => toggleFlag(focusQuestion.id)}
+                        isActive
+                      />
+                    </motion.div>
+                  </AnimatePresence>
+
+                  <div className="flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      disabled={focusIndex === 0}
+                      onClick={() => goToFocusIndex(focusIndex - 1)}
+                      lang={isMyUI ? 'my' : 'en'}
+                      className={`glass-pill inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold sc-ink disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer ${
+                        isMyUI ? 'font-my' : ''
+                      }`}
+                    >
+                      <ArrowRight className="h-4 w-4 rotate-180 shrink-0" />
+                      {pickText(PORTAL_STRINGS.room.previous, locale)}
+                    </button>
+
+                    <div className="flex max-w-[46%] flex-wrap items-center justify-center gap-1.5">
+                      {allQuestions.map((q, idx) => {
+                        const answered = isQuestionAnswered(q, answers[q.id]);
+                        const flagged = flaggedSet.has(q.id);
+                        const active = idx === focusIndex;
+                        return (
+                          <button
+                            key={q.id}
+                            type="button"
+                            onClick={() => goToFocusIndex(idx)}
+                            aria-label={`Question ${idx + 1}${
+                              flagged
+                                ? ' flagged'
+                                : answered
+                                ? ' answered'
+                                : ' unanswered'
+                            }`}
+                            aria-current={active ? 'step' : undefined}
+                            className={`rounded-full transition-all cursor-pointer ${
+                              active ? 'h-2.5 w-2.5 ring-2 ring-[var(--sc-primary)]/30' : 'h-2 w-2'
+                            } ${
+                              flagged
+                                ? 'bg-[var(--sc-accent)]'
+                                : answered
+                                ? 'bg-[var(--sc-complement)]'
+                                : 'bg-[var(--sc-border-strong)]'
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+
+                    {focusIndex < allQuestions.length - 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => goToFocusIndex(focusIndex + 1)}
+                        lang={isMyUI ? 'my' : 'en'}
+                        className={`btn-brand inline-flex min-h-11 items-center gap-1.5 rounded-full px-5 py-2 text-xs font-bold cursor-pointer ${
+                          isMyUI ? 'font-my' : ''
+                        }`}
+                      >
+                        {pickText(PORTAL_STRINGS.room.next, locale)}
+                        <ArrowRight className="h-4 w-4 shrink-0" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => setShowConfirmModal(true)}
+                        lang={isMyUI ? 'my' : 'en'}
+                        className={`btn-brand inline-flex min-h-11 items-center gap-1.5 rounded-full px-5 py-2 text-xs font-bold cursor-pointer disabled:opacity-50 ${
+                          isMyUI ? 'font-my' : ''
+                        }`}
+                      >
+                        {submitting ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Send className="h-4 w-4 shrink-0" />
+                        )}
+                        {pickText(submitLabel, locale)}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()
+          ) : (
+            orderedSections.map((section) => {
             const secTitle = resolveContent(section.title, section.titleMy, locale);
             const hasPassage = Boolean(section.passage?.trim());
             const secPassage = hasPassage
@@ -1751,12 +2137,7 @@ export function StudentPortalPage() {
                         Boolean(isQuiz) && test.settings.showInstantFeedback
                       }
                       checked={Boolean(checkedMap[question.id])}
-                      onCheck={() =>
-                        setCheckedMap((prev) => ({
-                          ...prev,
-                          [question.id]: true,
-                        }))
-                      }
+                      onCheck={() => handleCheckQuestion(question)}
                       onPrev={
                         prevQ ? () => scrollToQuestion(prevQ.id) : undefined
                       }
@@ -1881,7 +2262,8 @@ export function StudentPortalPage() {
                 )}
               </section>
             );
-          })}
+            })
+          )}
 
           {/* Bottom Submit Card */}
           <div
@@ -1931,7 +2313,7 @@ export function StudentPortalPage() {
         </div>
 
         {/* Exam Mode Sticky Question Navigator */}
-        {isExam && (
+        {isExam && viewMode === 'scroll' && (
           <aside className="mt-8 lg:mt-0">
             <div className="glass-card-exam lg:sticky lg:top-24 rounded-2xl p-4 space-y-3.5">
               <p
@@ -1990,6 +2372,112 @@ export function StudentPortalPage() {
           </aside>
         )}
       </div>
+
+      {/* Compact Question Navigator Drawer */}
+      <AnimatePresence>
+        {navigatorOpen && (
+          <motion.div
+            className="fixed inset-0 z-50"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <div
+              className="absolute inset-0 bg-[#1E2028]/45 backdrop-blur-xs"
+              onClick={() => setNavigatorOpen(false)}
+            />
+            <motion.aside
+              initial={reducedMotion ? false : { x: 320 }}
+              animate={{ x: 0 }}
+              exit={reducedMotion ? { opacity: 0 } : { x: 320 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+              className="absolute right-0 top-0 h-full w-80 max-w-[88vw] overflow-y-auto border-l border-[var(--sc-border)] bg-[var(--sc-surface)] p-4 shadow-2xl"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p
+                  lang={isMyUI ? 'my' : 'en'}
+                  className={`text-xs font-bold text-[#1E2028] ${
+                    locale === 'en' ? 'uppercase tracking-wider' : 'font-my'
+                  }`}
+                >
+                  {pickText(PORTAL_STRINGS.room.navigatorTitle, locale)}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setNavigatorOpen(false)}
+                  className="sc-icon-btn rounded-full p-2 cursor-pointer"
+                  aria-label="Close question navigator"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="mt-4 grid grid-cols-5 gap-2">
+                {allQuestions.map((q, idx) => {
+                  const answered = isQuestionAnswered(q, answers[q.id]);
+                  const flagged = flaggedSet.has(q.id);
+                  const active =
+                    viewMode === 'focus'
+                      ? allQuestions[focusIndex]?.id === q.id
+                      : activeQuestionId === q.id;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => {
+                        if (viewMode === 'focus') {
+                          goToFocusIndex(idx);
+                        } else {
+                          scrollToQuestion(q.id);
+                          setNavigatorOpen(false);
+                        }
+                      }}
+                      aria-current={active ? 'step' : undefined}
+                      aria-label={`Question ${idx + 1}${
+                        flagged ? ' flagged' : answered ? ' answered' : ' unanswered'
+                      }`}
+                      className={`relative flex h-9 items-center justify-center rounded-xl border text-xs font-bold cursor-pointer ${
+                        active
+                          ? 'border-[var(--sc-primary)] ring-2 ring-[var(--sc-primary)]/20'
+                          : 'border-[var(--sc-border)]'
+                      } ${
+                        answered
+                          ? 'bg-[var(--sc-surface-tint)] text-[var(--sc-primary)]'
+                          : 'bg-[var(--sc-surface-strong)] sc-ink'
+                      }`}
+                    >
+                      {idx + 1}
+                      <span
+                        className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--sc-surface)] ${
+                          flagged
+                            ? 'bg-[var(--sc-accent)]'
+                            : answered
+                            ? 'bg-[var(--sc-complement)]'
+                            : 'bg-[var(--sc-border-strong)]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="mt-4 space-y-2 border-t border-[var(--sc-border)] pt-3 text-[11px] sc-muted">
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[var(--sc-complement)]" />
+                  Answered ({answeredCount})
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[var(--sc-accent)]" />
+                  Flagged ({flaggedCount})
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[var(--sc-border-strong)]" />
+                  Unanswered ({unansweredCount})
+                </div>
+              </div>
+            </motion.aside>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Anti-Cheat Warning Modal (Tab Switch / Fullscreen Exit) */}
       {proctor.warning && (

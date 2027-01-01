@@ -22,6 +22,22 @@ import {
   getTeacherHonorific,
 } from '../src/utils/honorific.ts';
 import type { AnswerValue, Submission, Test } from '../src/types/sayarcheck.ts';
+import {
+  calculateLivePoints,
+  computeAnswerDistribution,
+  computeRealtimeLeaderboard,
+  getAnsweredCountForQuestion,
+  isLiveAnswerCorrect,
+  type LivePlayerRecord,
+} from '../src/utils/liveScoring.ts';
+import {
+  DEFAULT_SOUND_PREFERENCES,
+  SOUND_PREFS_STORAGE_KEY,
+  effectiveSoundPreferences,
+  isSoundAllowedForTestMode,
+  soundEngine,
+} from '../src/utils/soundEngine.ts';
+
 
 const sampleTest: Test = {
   id: 't1',
@@ -604,5 +620,111 @@ assert.throws(
   () => parsePastedQuizJson('{"questions": []}'),
   /didn't contain any usable SayarCheck questions/
 );
+
+
+// 19. Live Group Play — speed-based scoring, leaderboard & distributions
+assert.equal(calculateLivePoints(true, 0, 20_000), 1000);
+assert.equal(calculateLivePoints(true, 10_000, 20_000), 750);
+assert.equal(calculateLivePoints(true, 20_000, 20_000), 500);
+assert.equal(calculateLivePoints(true, 35_000, 20_000), 500, 'elapsed time clamps to duration');
+assert.equal(calculateLivePoints(true, -500, 20_000), 1000, 'negative elapsed clamps to 0');
+assert.equal(calculateLivePoints(false, 0, 20_000), 0, 'wrong answers earn nothing');
+assert.equal(calculateLivePoints(false, 10_000, 20_000), 0);
+assert.ok(calculateLivePoints(true, 4_000, 20_000) > calculateLivePoints(true, 12_000, 20_000));
+
+assert.equal(isLiveAnswerCorrect('opt-a', ['OPT-A']), true);
+assert.equal(isLiveAnswerCorrect('opt-b', ['opt-a', 'opt-c']), false);
+assert.equal(isLiveAnswerCorrect('', ['opt-a']), false);
+assert.equal(isLiveAnswerCorrect('opt-a', undefined), false);
+
+const livePlayers: LivePlayerRecord[] = [
+  {
+    id: 'p1',
+    nickname: 'Aung',
+    joinedAt: 100,
+    score: 1500,
+    streak: 2,
+    correctCount: 2,
+    answers: {
+      q1: { answerId: 'a', isCorrect: true, points: 800, elapsedMs: 4000, answeredAt: 1 },
+      q2: { answerId: 'b', isCorrect: true, points: 700, elapsedMs: 6000, answeredAt: 2 },
+    },
+  },
+  {
+    id: 'p2',
+    nickname: 'Mya',
+    joinedAt: 200,
+    score: 1500,
+    streak: 2,
+    correctCount: 2,
+    answers: {
+      q1: { answerId: 'b', isCorrect: false, points: 0, elapsedMs: 2000, answeredAt: 1 },
+      q2: { answerId: 'b', isCorrect: true, points: 750, elapsedMs: 5000, answeredAt: 2 },
+    },
+  },
+  {
+    id: 'p3',
+    nickname: 'Zaw',
+    joinedAt: 50,
+    score: 1500,
+    streak: 1,
+    correctCount: 2,
+    answers: {
+      q1: { answerId: 'a', isCorrect: true, points: 800, elapsedMs: 4000, answeredAt: 1 },
+    },
+  },
+  {
+    id: 'p4',
+    nickname: 'Su',
+    joinedAt: 10,
+    score: 900,
+    streak: 0,
+    correctCount: 1,
+    answers: {},
+  },
+];
+
+const liveBoard = computeRealtimeLeaderboard(livePlayers);
+assert.equal(liveBoard[0].id, 'p1', 'tie on score/correct/streak breaks by earliest joinedAt');
+assert.equal(liveBoard[1].id, 'p2');
+assert.equal(liveBoard[2].id, 'p3');
+assert.equal(liveBoard[3].id, 'p4');
+assert.deepEqual(liveBoard.map((entry) => entry.rank), [1, 2, 3, 4]);
+
+const distribution = computeAnswerDistribution(livePlayers, 'q1', ['a', 'b', 'c']);
+assert.deepEqual(distribution, { a: 2, b: 1, c: 0 });
+assert.equal(getAnsweredCountForQuestion(livePlayers, 'q1'), 3);
+assert.equal(getAnsweredCountForQuestion(livePlayers, 'q2'), 2);
+assert.equal(getAnsweredCountForQuestion(livePlayers, 'missing'), 0);
+
+// 20. Sound preferences & strict Exam Mode blocking
+assert.deepEqual(DEFAULT_SOUND_PREFERENCES, { sfxEnabled: true, musicEnabled: false });
+assert.equal(SOUND_PREFS_STORAGE_KEY, 'sayarcheck_sound_prefs_v1');
+assert.equal(isSoundAllowedForTestMode('exam'), false);
+assert.equal(isSoundAllowedForTestMode('quiz'), true);
+assert.equal(isSoundAllowedForTestMode('assessment'), true);
+assert.equal(isSoundAllowedForTestMode(null), true);
+assert.equal(isSoundAllowedForTestMode(undefined), true);
+
+assert.deepEqual(
+  effectiveSoundPreferences({ sfxEnabled: true, musicEnabled: true }, 'exam'),
+  { sfxEnabled: false, musicEnabled: false },
+  'Exam Mode forces SFX and music off even when preferences are enabled'
+);
+assert.deepEqual(
+  effectiveSoundPreferences({ sfxEnabled: true, musicEnabled: true }, 'quiz'),
+  { sfxEnabled: true, musicEnabled: true }
+);
+assert.deepEqual(
+  effectiveSoundPreferences({ sfxEnabled: false, musicEnabled: false }, 'assessment'),
+  { sfxEnabled: false, musicEnabled: false }
+);
+
+soundEngine.setMode('exam');
+assert.equal(soundEngine.isAllowed(), false);
+soundEngine.setMode('quiz');
+assert.equal(soundEngine.isAllowed(), true);
+soundEngine.setMode(null);
+assert.equal(soundEngine.isAllowed(), true);
 
 console.log('✅ All SayarCheck Phase 1 + Phase 2 + Phase 4 + Phase 5 + Profile integration tests passed!');

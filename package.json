@@ -13,17 +13,21 @@
     "test": "npm run test:grading && npm run test:assignments"
   },
   "dependencies": {
+    "canvas-confetti": "^1.9.4",
     "firebase": "^11.3.0",
     "firebase-admin": "^14.7.0",
     "lucide-react": "^0.475.0",
     "mammoth": "^1.13.1",
+    "motion": "^15.1.0",
     "pdfjs-dist": "^6.5.438",
+    "qrcode.react": "^4.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.1.5"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.6",
+    "@types/canvas-confetti": "^1.9.0",
     "@types/react": "^19.0.8",
     "@types/react-dom": "^19.0.3",
     "@vitejs/plugin-react": "^4.3.4",
