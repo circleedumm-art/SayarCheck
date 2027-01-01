@@ -81,6 +81,12 @@ export interface Question {
   wordBank?: string[];
   sentenceTemplate?: string;
   sentenceTemplateMy?: string;
+  // Optional media & teacher notes
+  imageUrl?: string;
+  hint?: string;
+  hintMy?: string;
+  explanation?: string;
+  explanationMy?: string;
 }
 
 export interface TestSection {
@@ -92,6 +98,8 @@ export interface TestSection {
   passageMy?: string;
   audioUrl?: string;
   maxAudioPlays?: number;
+  /** Optional side-by-side reading layout for this section. Unset = use test setting / stacked. */
+  sideBySideReading?: boolean;
   questions: Question[];
 }
 
@@ -107,6 +115,8 @@ export interface TestSettings {
   blockCopyPaste?: boolean;
   shuffleOptions?: boolean;
   autoSubmitOnLimit?: boolean;
+  /** Default side-by-side reading layout for reading sections with a passage. */
+  sideBySideReading?: boolean;
 }
 
 export type IntegrityEventType =
@@ -155,6 +165,7 @@ export interface Submission {
   ownerId: string;
   studentName: string;
   studentRef?: string;
+  studentCode?: string;
   answers: Record<string, AnswerValue>;
   manualGrades?: Record<string, ManualQuestionGrade>;
   autoScore: number;

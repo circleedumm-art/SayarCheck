@@ -16,6 +16,7 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
+  Columns2,
   Eye,
   Flame,
   Keyboard,
@@ -24,6 +25,7 @@ import {
   Maximize2,
   Minimize2,
   RotateCcw,
+  Rows2,
   Save,
   Send,
   ShieldAlert,
@@ -42,6 +44,7 @@ import { AudioPlayer } from '../components/AudioPlayer';
 import { StudentQuestionCard } from '../components/StudentQuestionCard';
 import { useExamProctor } from '../hooks/useExamProctor';
 import { useTheme } from '../context/ThemeContext';
+import { useToast } from '../context/ToastContext';
 import { toMyanmarDigits } from '../utils/myanmarDigits';
 import {
   clearStudentDraft,
@@ -51,8 +54,12 @@ import {
   saveSubmission,
 } from '../services/storage';
 import { isFirebaseConfigured } from '../lib/firebase';
+import { DEMO_OWNER_ID } from '../data/seedData';
 import { recordFirstAttemptOnAssignment } from '../services/examAssignments';
-import { formatIntegrationError } from '../utils/examAssignments';
+import {
+  formatIntegrationError,
+  stripUndefinedProperties,
+} from '../utils/examAssignments';
 import {
   PORTAL_STRINGS,
   formatPointsLabel,
@@ -68,6 +75,7 @@ import {
   type Question,
   type Submission,
   type Test,
+  type TestSection,
 } from '../types/sayarcheck';
 import {
   computeTotalPossibleScore,
@@ -86,12 +94,21 @@ import {
 
 type Stage = 'loading' | 'not_found' | 'closed' | 'join' | 'taking' | 'complete';
 
+function resolveSideBySideReading(test: Test, section: TestSection): boolean {
+  if (typeof section.sideBySideReading === 'boolean') {
+    return section.sideBySideReading;
+  }
+  return Boolean(test.settings.sideBySideReading);
+}
+
 export function StudentPortalPage() {
   const { myanmarNumerals } = useTheme();
+  const { toast } = useToast();
   const { shareCode } = useParams<{ shareCode: string }>();
   const [searchParams] = useSearchParams();
   const isPreview = searchParams.get('preview') === '1';
   const queryStudentRef = searchParams.get('studentRef')?.trim() ?? '';
+  const queryStudentCode = searchParams.get('studentCode')?.trim() ?? '';
   const queryAssign = searchParams.get('assign')?.trim() ?? '';
 
   const [locale, setLocale] = useState<PortalLocale>(() => loadPortalLocale());
@@ -103,6 +120,9 @@ export function StudentPortalPage() {
   const [studentName, setStudentName] = useState('');
   const [studentRef, setStudentRef] = useState(() =>
     searchParams.get('preview') === '1' ? '' : queryStudentRef
+  );
+  const [studentCode, setStudentCode] = useState(() =>
+    searchParams.get('preview') === '1' ? '' : queryStudentCode
   );
   const [assignId, setAssignId] = useState(() =>
     searchParams.get('preview') === '1' ? '' : queryAssign
@@ -121,6 +141,10 @@ export function StudentPortalPage() {
   const [draftSavedAt, setDraftSavedAt] = useState<number | null>(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [copyBlockedNotice, setCopyBlockedNotice] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [readingLayout, setReadingLayout] = useState<
+    Record<string, 'split' | 'stacked'>
+  >({});
 
   const submittedRef = useRef(false);
   const submitFnRef = useRef<() => Promise<void>>(async () => {});
@@ -248,6 +272,12 @@ export function StudentPortalPage() {
     }
   }, [queryAssign, isPreview]);
 
+  useEffect(() => {
+    if (queryStudentCode && !isPreview) {
+      setStudentCode(queryStudentCode);
+    }
+  }, [queryStudentCode, isPreview]);
+
   // Deterministic per-attempt ordering of questions & options
   const orderedSections = useMemo(() => {
     if (!test) return [];
@@ -303,6 +333,15 @@ export function StudentPortalPage() {
       ? Math.round((answeredCount / allQuestions.length) * 100)
       : 0;
 
+  const anySideBySideReading = useMemo(() => {
+    if (!test) return false;
+    return orderedSections.some((section) => {
+      const hasPassage = Boolean(section.passage?.trim());
+      if (!hasPassage || !resolveSideBySideReading(test, section)) return false;
+      return (readingLayout[section.id] ?? 'split') === 'split';
+    });
+  }, [test, orderedSections, readingLayout]);
+
   // Best run of consecutive correct answers in Quiz instant-feedback mode
   const quizStreak = useMemo(() => {
     if (!isQuiz) return 0;
@@ -350,43 +389,71 @@ export function StudentPortalPage() {
 
   const submitTest = useCallback(async () => {
     if (!test || submittedRef.current) return;
+    setSubmitError(null);
     setShowConfirmModal(false);
+
+    const testId = (test.id || '').trim();
+    const ownerId = (test.ownerId || '').trim();
+    if (!testId || !ownerId) {
+      const message =
+        'This test link is missing required test information. Please ask your teacher for a new link.';
+      console.error(
+        'SayarCheck: submission blocked — missing test/owner id.',
+        { testId, ownerId }
+      );
+      setSubmitError(message);
+      toast(message, 'error');
+      return;
+    }
+
     submittedRef.current = true;
     setSubmitting(true);
     try {
       const summary = gradeSubmission(test, answers);
       const log = isExam ? proctor.getIntegrityLog() : undefined;
+      const trimmedStudentRef = studentRef.trim();
+      const trimmedStudentCode = queryStudentCode || studentCode.trim();
       const record: Submission = {
         id: generateId('sub'),
-        testId: test.id,
-        ownerId: test.ownerId,
+        testId,
+        ownerId,
         studentName: studentName.trim() || 'Student',
-        studentRef: studentRef.trim() || undefined,
-        answers,
+        answers: stripUndefinedProperties(answers ?? {}),
         autoScore: summary.autoScore,
         manualScore: summary.manualScore,
         totalPossibleScore: summary.totalPossibleScore,
         percentage: summary.percentage,
         skillBreakdown: summary.skillBreakdown,
         status: summary.status,
-        integrityLog:
-          log && (log.events.length > 0 || log.tabSwitchCount > 0 || log.fullscreenExitCount > 0)
-            ? log
-            : isExam
-            ? { tabSwitchCount: 0, fullscreenExitCount: 0, events: [] }
-            : undefined,
         startedAt: startedAt || new Date().toISOString(),
         submittedAt: new Date().toISOString(),
       };
+      if (trimmedStudentRef) record.studentRef = trimmedStudentRef;
+      if (trimmedStudentCode) record.studentCode = trimmedStudentCode;
+      if (isExam) {
+        record.integrityLog =
+          log &&
+          (log.events.length > 0 ||
+            log.tabSwitchCount > 0 ||
+            log.fullscreenExitCount > 0)
+            ? log
+            : { tabSwitchCount: 0, fullscreenExitCount: 0, events: [] };
+      }
+
+      const cleanRecord = stripUndefinedProperties(record);
+      // Seeded demo tests are local-only even when Firebase is configured, so
+      // their submissions must stay in demo storage rather than hitting rules.
+      const useDemoStorage =
+        !isFirebaseConfigured || ownerId === DEMO_OWNER_ID;
 
       if (!isPreview) {
-        await saveSubmission(record, !isFirebaseConfigured);
+        await saveSubmission(cleanRecord, useDemoStorage);
         if (assignId.trim()) {
           try {
             await recordFirstAttemptOnAssignment(
               assignId.trim(),
-              record,
-              !isFirebaseConfigured
+              cleanRecord,
+              useDemoStorage
             );
           } catch (err) {
             console.warn('Unable to sync first attempt to SayarLog:', err);
@@ -397,9 +464,27 @@ export function StudentPortalPage() {
       if (proctor.isFullscreen) {
         await proctor.exitFullscreen();
       }
-      setSubmission(record);
+      setSubmission(cleanRecord);
       setStage('complete');
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (error) {
+      submittedRef.current = false;
+      const firebaseCode =
+        error && typeof error === 'object' && 'code' in error
+          ? String((error as { code?: unknown }).code ?? '')
+          : '';
+      console.error(
+        `SayarCheck: failed to submit test "${testId}"${
+          firebaseCode ? ` (Firebase error code: ${firebaseCode})` : ''
+        }:`,
+        error
+      );
+      const message = formatIntegrationError(
+        error,
+        'Unable to submit your answers. Please check your connection and try again.'
+      );
+      setSubmitError(message);
+      toast(`Submission failed: ${message}`, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -408,11 +493,14 @@ export function StudentPortalPage() {
     answers,
     studentName,
     studentRef,
+    studentCode,
+    queryStudentCode,
     assignId,
     startedAt,
     isPreview,
     isExam,
     proctor,
+    toast,
   ]);
 
   submitFnRef.current = submitTest;
@@ -521,6 +609,7 @@ export function StudentPortalPage() {
     }
     proctor.resetLog();
     submittedRef.current = false;
+    setSubmitError(null);
     setStage('taking');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -1171,6 +1260,8 @@ export function StudentPortalPage() {
                     setFlaggedIds([]);
                     setRulesAccepted(false);
                     setStartedAt('');
+                    setSubmitError(null);
+                    setReadingLayout({});
                     setAttemptSeed(generateId('att'));
                     proctor.resetLog();
                     setStage('join');
@@ -1471,10 +1562,44 @@ export function StudentPortalPage() {
       {/* Main Content Grid */}
       <div
         className={`mx-auto w-full flex-1 px-4 py-6 sm:px-6 sm:py-8 ${
-          isExam ? 'max-w-6xl lg:grid lg:grid-cols-[1fr_256px] lg:gap-6' : 'max-w-3xl'
+          isExam
+            ? 'max-w-7xl lg:grid lg:grid-cols-[minmax(0,1fr)_256px] lg:gap-6'
+            : anySideBySideReading
+            ? 'max-w-7xl'
+            : 'max-w-3xl'
         }`}
       >
         <div className="space-y-8">
+          {submitError && (
+            <div
+              role="alert"
+              className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-2xl border border-[#A8323E]/35 bg-[#A8323E]/10 px-4 py-3 text-sm text-[#6E2430]"
+            >
+              <AlertCircle className="h-5 w-5 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="font-bold">Submission failed</p>
+                <p className="text-xs font-medium break-words">{submitError}</p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2 self-start sm:self-center">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void submitTest()}
+                  className="btn-brand inline-flex min-h-9 items-center rounded-full px-3.5 py-1.5 text-xs font-bold disabled:opacity-50 cursor-pointer"
+                >
+                  {submitting ? 'Retrying…' : 'Try again'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSubmitError(null)}
+                  className="min-h-9 rounded-full border border-current/25 px-3 py-1.5 text-xs font-semibold hover:bg-white/40 cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Calm Skill Progress Strip for Assessment */}
           {test.mode === 'assessment' && (
             <div className="glass-card rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
@@ -1547,9 +1672,105 @@ export function StudentPortalPage() {
           {/* Sections & Questions */}
           {orderedSections.map((section) => {
             const secTitle = resolveContent(section.title, section.titleMy, locale);
-            const secPassage = section.passage?.trim()
-              ? resolveContent(section.passage, section.passageMy, locale)
+            const hasPassage = Boolean(section.passage?.trim());
+            const secPassage = hasPassage
+              ? resolveContent(section.passage ?? '', section.passageMy, locale)
               : null;
+            const splitEnabled =
+              hasPassage && resolveSideBySideReading(test, section);
+            const activeLayout =
+              readingLayout[section.id] ?? (splitEnabled ? 'split' : 'stacked');
+            const isSplitLayout = splitEnabled && activeLayout === 'split';
+
+            const renderPassageCard = (extraClass = '') =>
+              secPassage ? (
+                <div
+                  className={`p-5 sm:p-6 ${
+                    isExam
+                      ? 'glass-card-exam rounded-2xl'
+                      : 'glass-card rounded-3xl'
+                  } ${extraClass}`}
+                >
+                  <div
+                    lang={isMyUI ? 'my' : 'en'}
+                    className={`flex items-center gap-2 text-xs font-bold text-[#575B66] mb-3 ${
+                      locale === 'en' ? 'uppercase tracking-wider' : 'font-my'
+                    }`}
+                  >
+                    <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#6E2430]" />
+                    {pickText(PORTAL_STRINGS.room.readingPassage, locale)}
+                  </div>
+                  <p
+                    lang={secPassage.primaryLang}
+                    className={`text-sm sm:text-[15px] text-[#1E2028] whitespace-pre-line ${
+                      secPassage.primaryLang === 'my' ? 'font-my' : 'leading-7'
+                    } ${
+                      isExam && test.settings.blockCopyPaste ? 'select-none' : ''
+                    }`}
+                  >
+                    {secPassage.primary}
+                  </p>
+                  {secPassage.secondary && (
+                    <div className="mt-4 pt-4 border-t border-[#1E2028]/10">
+                      <p
+                        lang="my"
+                        className="font-my text-sm text-[#575B66] whitespace-pre-line"
+                      >
+                        {secPassage.secondary}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ) : null;
+
+            const renderQuestionCards = () => (
+              <div className="space-y-4">
+                {section.questions.map((question) => {
+                  runningQNum += 1;
+                  const qGlobalIdx = allQuestions.findIndex(
+                    (q) => q.id === question.id
+                  );
+                  const prevQ = qGlobalIdx > 0 ? allQuestions[qGlobalIdx - 1] : null;
+                  const nextQ =
+                    qGlobalIdx < allQuestions.length - 1
+                      ? allQuestions[qGlobalIdx + 1]
+                      : null;
+
+                  return (
+                    <StudentQuestionCard
+                      key={question.id}
+                      question={question}
+                      number={runningQNum}
+                      totalQuestions={allQuestions.length}
+                      mode={test.mode}
+                      locale={locale}
+                      shareCode={test.shareCode}
+                      value={answers[question.id]}
+                      onChange={(val) => handleAnswerChange(question.id, val)}
+                      showInstantFeedback={
+                        Boolean(isQuiz) && test.settings.showInstantFeedback
+                      }
+                      checked={Boolean(checkedMap[question.id])}
+                      onCheck={() =>
+                        setCheckedMap((prev) => ({
+                          ...prev,
+                          [question.id]: true,
+                        }))
+                      }
+                      onPrev={
+                        prevQ ? () => scrollToQuestion(prevQ.id) : undefined
+                      }
+                      onNext={
+                        nextQ ? () => scrollToQuestion(nextQ.id) : undefined
+                      }
+                      isFlagged={flaggedSet.has(question.id)}
+                      onToggleFlag={() => toggleFlag(question.id)}
+                      isActive={isExam && activeQuestionId === question.id}
+                    />
+                  );
+                })}
+              </div>
+            );
 
             return (
               <section key={section.id} className="space-y-5">
@@ -1562,28 +1783,69 @@ export function StudentPortalPage() {
                       : 'border-b border-[#1E2028]/12 pb-3'
                   }`}
                 >
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <h2
-                      lang={secTitle.primaryLang}
-                      className={`font-bold text-[#1E2028] ${
-                        secTitle.primaryLang === 'my' ? 'font-my' : ''
-                      } ${
-                        isQuiz
-                          ? 'text-xl'
-                          : isExam
-                          ? 'text-base uppercase tracking-wide'
-                          : 'text-lg'
-                      }`}
-                    >
-                      {secTitle.primary}
-                    </h2>
-                    {!isExam && <SkillBadge skill={section.skill} locale={locale} />}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <h2
+                          lang={secTitle.primaryLang}
+                          className={`font-bold text-[#1E2028] ${
+                            secTitle.primaryLang === 'my' ? 'font-my' : ''
+                          } ${
+                            isQuiz
+                              ? 'text-xl'
+                              : isExam
+                              ? 'text-base uppercase tracking-wide'
+                              : 'text-lg'
+                          }`}
+                        >
+                          {secTitle.primary}
+                        </h2>
+                        {!isExam && (
+                          <SkillBadge skill={section.skill} locale={locale} />
+                        )}
+                      </div>
+                      {secTitle.secondary && (
+                        <p
+                          lang="my"
+                          className="font-my mt-0.5 text-sm font-medium text-[#575B66]"
+                        >
+                          {secTitle.secondary}
+                        </p>
+                      )}
+                    </div>
+
+                    {splitEnabled && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReadingLayout((prev) => ({
+                            ...prev,
+                            [section.id]: isSplitLayout ? 'stacked' : 'split',
+                          }))
+                        }
+                        aria-pressed={isSplitLayout}
+                        title={pickText(
+                          isSplitLayout
+                            ? PORTAL_STRINGS.room.switchToStackedView
+                            : PORTAL_STRINGS.room.switchToSplitView,
+                          locale
+                        )}
+                        className="hidden md:inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#1E2028]/12 bg-[#FFFCF6]/80 px-3.5 py-2 text-xs font-semibold text-[#1E2028] hover:border-[#6E2430]/35 hover:bg-white dark:bg-[var(--sc-surface-strong)] cursor-pointer"
+                      >
+                        {isSplitLayout ? (
+                          <Rows2 className="h-3.5 w-3.5" />
+                        ) : (
+                          <Columns2 className="h-3.5 w-3.5" />
+                        )}
+                        {pickText(
+                          isSplitLayout
+                            ? PORTAL_STRINGS.room.stackedView
+                            : PORTAL_STRINGS.room.splitView,
+                          locale
+                        )}
+                      </button>
+                    )}
                   </div>
-                  {secTitle.secondary && (
-                    <p lang="my" className="font-my mt-0.5 text-sm font-medium text-[#575B66]">
-                      {secTitle.secondary}
-                    </p>
-                  )}
                 </div>
 
                 {/* Section Listening Audio */}
@@ -1597,83 +1859,26 @@ export function StudentPortalPage() {
                   />
                 )}
 
-                {/* Reading Passage */}
-                {secPassage && (
-                  <div
-                    className={`p-5 sm:p-6 ${
-                      isExam
-                        ? 'glass-card-exam rounded-2xl'
-                        : 'glass-card rounded-3xl'
-                    }`}
-                  >
-                    <div
-                      lang={isMyUI ? 'my' : 'en'}
-                      className={`flex items-center gap-2 text-xs font-bold text-[#575B66] mb-3 ${
-                        locale === 'en' ? 'uppercase tracking-wider' : 'font-my'
-                      }`}
-                    >
-                      <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#6E2430]" />
-                      {pickText(PORTAL_STRINGS.room.readingPassage, locale)}
+                {isSplitLayout ? (
+                  <div className="grid gap-5 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-6 lg:items-start">
+                    <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
+                      {renderPassageCard(
+                        'lg:max-h-[calc(100vh-7.5rem)] lg:overflow-y-auto overscroll-contain'
+                      )}
                     </div>
-                    <p
-                      lang={secPassage.primaryLang}
-                      className={`text-sm sm:text-[15px] text-[#1E2028] whitespace-pre-line ${
-                        secPassage.primaryLang === 'my' ? 'font-my' : 'leading-7'
-                      } ${isExam && test.settings.blockCopyPaste ? 'select-none' : ''}`}
-                    >
-                      {secPassage.primary}
-                    </p>
-                    {secPassage.secondary && (
-                      <div className="mt-4 pt-4 border-t border-[#1E2028]/10">
-                        <p
-                          lang="my"
-                          className="font-my text-sm text-[#575B66] whitespace-pre-line"
-                        >
-                          {secPassage.secondary}
-                        </p>
-                      </div>
-                    )}
+                    <div className="min-w-0 lg:max-h-[calc(100vh-7.5rem)] lg:overflow-y-auto lg:pr-1.5 overscroll-contain">
+                      {renderQuestionCards()}
+                    </div>
                   </div>
+                ) : (
+                  <>
+                    {/* Reading Passage */}
+                    {renderPassageCard()}
+
+                    {/* Questions */}
+                    {renderQuestionCards()}
+                  </>
                 )}
-
-                {/* Questions */}
-                <div className="space-y-4">
-                  {section.questions.map((question) => {
-                    runningQNum += 1;
-                    const qGlobalIdx = allQuestions.findIndex(
-                      (q) => q.id === question.id
-                    );
-                    const prevQ = qGlobalIdx > 0 ? allQuestions[qGlobalIdx - 1] : null;
-                    const nextQ =
-                      qGlobalIdx < allQuestions.length - 1
-                        ? allQuestions[qGlobalIdx + 1]
-                        : null;
-
-                    return (
-                      <StudentQuestionCard
-                        key={question.id}
-                        question={question}
-                        number={runningQNum}
-                        totalQuestions={allQuestions.length}
-                        mode={test.mode}
-                        locale={locale}
-                        shareCode={test.shareCode}
-                        value={answers[question.id]}
-                        onChange={(val) => handleAnswerChange(question.id, val)}
-                        showInstantFeedback={Boolean(isQuiz) && test.settings.showInstantFeedback}
-                        checked={Boolean(checkedMap[question.id])}
-                        onCheck={() =>
-                          setCheckedMap((prev) => ({ ...prev, [question.id]: true }))
-                        }
-                        onPrev={prevQ ? () => scrollToQuestion(prevQ.id) : undefined}
-                        onNext={nextQ ? () => scrollToQuestion(nextQ.id) : undefined}
-                        isFlagged={flaggedSet.has(question.id)}
-                        onToggleFlag={() => toggleFlag(question.id)}
-                        isActive={isExam && activeQuestionId === question.id}
-                      />
-                    );
-                  })}
-                </div>
               </section>
             );
           })}

@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronUp,
   ClipboardCheck,
+  Columns2,
   Copy,
   Eye,
   Languages,
@@ -50,6 +51,7 @@ import {
   type TestStatus,
 } from '../types/sayarcheck';
 import {
+  cloneQuestion,
   computeTotalPossibleScore,
   flattenQuestions,
   generateId,
@@ -143,6 +145,7 @@ export function BuilderPage() {
   const [hasSavedTest, setHasSavedTest] = useState(!isNew);
   const [showSetupMy, setShowSetupMy] = useState(false);
   const [openSectionMy, setOpenSectionMy] = useState<Record<string, boolean>>({});
+  const [openSectionPanels, setOpenSectionPanels] = useState<Record<string, boolean>>({});
   const [showStudentPicker, setShowStudentPicker] = useState(false);
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [sayarLogStudents, setSayarLogStudents] = useState<SayarLogStudent[]>([]);
@@ -421,6 +424,18 @@ export function BuilderPage() {
       ...sec,
       questions: [...sec.questions, createBlankQuestion(sec.skill)],
     }));
+  };
+
+  const duplicateQuestionInSection = (secId: string, qIndex: number) => {
+    updateSection(secId, (sec) => {
+      const original = sec.questions[qIndex];
+      if (!original) return sec;
+      const clone = cloneQuestion(original);
+      const next = [...sec.questions];
+      next.splice(qIndex + 1, 0, clone);
+      return { ...sec, questions: next };
+    });
+    toast('Question duplicated');
   };
 
   const moveQuestionInSection = (secId: string, qIndex: number, direction: -1 | 1) => {
@@ -810,6 +825,32 @@ export function BuilderPage() {
                   </span>
                 </div>
               </label>
+
+              <label className="flex items-start gap-3 rounded-2xl border border-[#1E2028]/10 bg-[#FFFCF6]/60 p-3.5 cursor-pointer hover:bg-white/90 sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={Boolean(test.settings.sideBySideReading)}
+                  onChange={(e) =>
+                    setTest({
+                      ...test,
+                      settings: {
+                        ...test.settings,
+                        sideBySideReading: e.target.checked,
+                      },
+                    })
+                  }
+                  className="mt-0.5 h-4 w-4 rounded accent-[#6E2430]"
+                />
+                <div>
+                  <span className="flex items-center gap-1.5 text-sm font-semibold text-[#1E2028]">
+                    <Columns2 className="h-4 w-4" />
+                    Side-by-side reading layout (default)
+                  </span>
+                  <span className="block text-xs text-[#575B66]">
+                    Place reading passages beside their questions on large screens. You can override this per section. Off = stacked.
+                  </span>
+                </div>
+              </label>
             </div>
           </div>
 
@@ -1010,7 +1051,7 @@ export function BuilderPage() {
               className="glass-card rounded-3xl overflow-hidden"
             >
               {/* Section Header */}
-              <div className="border-b border-[#1E2028]/8 bg-[#F5F1E8]/60 px-5 py-4 space-y-3">
+              <div className="border-b border-[var(--sc-border)] bg-[var(--sc-surface-soft)] px-5 py-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
                     <span className="inline-flex items-center rounded-full bg-brand-gradient px-3 py-1 text-xs font-bold text-white shadow-xs">
@@ -1026,7 +1067,8 @@ export function BuilderPage() {
                         }))
                       }
                       placeholder="Section title..."
-                      className="flex-1 min-w-[180px] rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none"
+                      aria-label="Section title"
+                      className="field-control flex-1 min-h-10 min-w-[180px] rounded-xl px-3 py-1.5 text-sm font-semibold"
                     />
                     <select
                       value={section.skill}
@@ -1036,7 +1078,8 @@ export function BuilderPage() {
                           skill: e.target.value as SkillTag,
                         }))
                       }
-                      className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 focus:border-indigo-500 focus:outline-none"
+                      aria-label="Section skill"
+                      className="field-control field-select min-h-10 rounded-xl px-3 py-1.5 text-xs font-semibold"
                     >
                       {ALL_SKILLS.map((sk) => (
                         <option key={sk} value={sk}>
@@ -1051,8 +1094,9 @@ export function BuilderPage() {
                       type="button"
                       disabled={sIdx === 0}
                       onClick={() => moveSection(sIdx, -1)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 disabled:opacity-30 cursor-pointer"
+                      className="sc-icon-btn rounded-lg p-2 disabled:opacity-30"
                       title="Move section up"
+                      aria-label="Move section up"
                     >
                       <ArrowUp className="h-4 w-4" />
                     </button>
@@ -1060,55 +1104,210 @@ export function BuilderPage() {
                       type="button"
                       disabled={sIdx === test.sections.length - 1}
                       onClick={() => moveSection(sIdx, 1)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 disabled:opacity-30 cursor-pointer"
+                      className="sc-icon-btn rounded-lg p-2 disabled:opacity-30"
                       title="Move section down"
+                      aria-label="Move section down"
                     >
                       <ArrowDown className="h-4 w-4" />
                     </button>
                     <button
                       type="button"
                       onClick={() => removeSection(section.id)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                      className="sc-icon-btn sc-icon-btn-danger rounded-lg p-2"
                       title="Remove section"
+                      aria-label="Remove section"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
 
-                {/* Optional Reading Passage */}
+                {/* Optional Reading Passage (collapsed by default) */}
                 <div>
-                  <label className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
-                    <BookOpen className="h-3.5 w-3.5" />
-                    Optional Reading Passage / Context
-                  </label>
-                  <textarea
-                    rows={section.passage ? 4 : 2}
-                    value={section.passage ?? ''}
-                    onChange={(e) =>
-                      updateSection(section.id, (sec) => ({
-                        ...sec,
-                        passage: e.target.value,
-                      }))
-                    }
-                    placeholder="Paste a reading passage, email, or context text for questions in this section..."
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs sm:text-sm text-slate-700 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
-                  />
+                  {openSectionPanels[`${section.id}:passage`] ?? Boolean(section.passage?.trim()) ? (
+                    <div className="sc-panel-soft space-y-2 rounded-xl p-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider sc-muted">
+                          <BookOpen className="h-3.5 w-3.5" />
+                          Reading Passage / Context
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {(section.passage?.trim() || section.passageMy?.trim()) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateSection(section.id, (sec) => ({
+                                  ...sec,
+                                  passage: '',
+                                  passageMy: '',
+                                }));
+                                setOpenSectionPanels((prev) => ({
+                                  ...prev,
+                                  [`${section.id}:passage`]: false,
+                                }));
+                              }}
+                              className="rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--sc-accent)] hover:bg-[var(--sc-surface-tint)] cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOpenSectionPanels((prev) => ({
+                                ...prev,
+                                [`${section.id}:passage`]: false,
+                              }))
+                            }
+                            className="inline-flex items-center gap-1 rounded-full border border-[var(--sc-border)] px-2.5 py-1 text-[11px] font-semibold sc-muted hover:sc-ink cursor-pointer"
+                          >
+                            <ChevronUp className="h-3 w-3" />
+                            Collapse
+                          </button>
+                        </div>
+                      </div>
+                      <textarea
+                        rows={section.passage ? 4 : 3}
+                        value={section.passage ?? ''}
+                        onChange={(e) =>
+                          updateSection(section.id, (sec) => ({
+                            ...sec,
+                            passage: e.target.value,
+                          }))
+                        }
+                        placeholder="Paste a reading passage, email, or context text for questions in this section..."
+                        className="field-control w-full rounded-xl px-3.5 py-2 text-xs sm:text-sm"
+                      />
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenSectionPanels((prev) => ({
+                          ...prev,
+                          [`${section.id}:passage`]: true,
+                        }))
+                      }
+                      className="sc-chip-add inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold cursor-pointer"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" />
+                      {section.passage?.trim() || section.passageMy?.trim()
+                        ? 'Edit Reading Passage'
+                        : '+ Add Reading Passage'}
+                      {(section.passage?.trim() || section.passageMy?.trim()) && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--sc-accent)]" />
+                      )}
+                    </button>
+                  )}
                 </div>
 
-                {/* Optional Section Listening Audio */}
-                <AudioFieldEditor
-                  audioUrl={section.audioUrl}
-                  maxAudioPlays={section.maxAudioPlays}
-                  label="Optional Section Audio (Listening)"
-                  onChange={({ audioUrl, maxAudioPlays }) =>
-                    updateSection(section.id, (sec) => ({
-                      ...sec,
-                      audioUrl,
-                      maxAudioPlays,
-                    }))
-                  }
-                />
+                {/* Optional Section Listening Audio (collapsed by default) */}
+                <div>
+                  {openSectionPanels[`${section.id}:audio`] ?? Boolean(section.audioUrl) ? (
+                    <div className="sc-panel-soft space-y-2.5 rounded-xl p-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider sc-muted">
+                          <Sparkles className="h-3.5 w-3.5" />
+                          Section Listening Audio
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {section.audioUrl && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateSection(section.id, (sec) => ({
+                                  ...sec,
+                                  audioUrl: undefined,
+                                  maxAudioPlays: undefined,
+                                }));
+                                setOpenSectionPanels((prev) => ({
+                                  ...prev,
+                                  [`${section.id}:audio`]: false,
+                                }));
+                              }}
+                              className="rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--sc-accent)] hover:bg-[var(--sc-surface-tint)] cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOpenSectionPanels((prev) => ({
+                                ...prev,
+                                [`${section.id}:audio`]: false,
+                              }))
+                            }
+                            className="inline-flex items-center gap-1 rounded-full border border-[var(--sc-border)] px-2.5 py-1 text-[11px] font-semibold sc-muted hover:sc-ink cursor-pointer"
+                          >
+                            <ChevronUp className="h-3 w-3" />
+                            Collapse
+                          </button>
+                        </div>
+                      </div>
+                      <AudioFieldEditor
+                        audioUrl={section.audioUrl}
+                        maxAudioPlays={section.maxAudioPlays}
+                        label="Audio file or URL"
+                        onChange={({ audioUrl, maxAudioPlays }) =>
+                          updateSection(section.id, (sec) => ({
+                            ...sec,
+                            audioUrl,
+                            maxAudioPlays,
+                          }))
+                        }
+                      />
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenSectionPanels((prev) => ({
+                          ...prev,
+                          [`${section.id}:audio`]: true,
+                        }))
+                      }
+                      className="sc-chip-add inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {section.audioUrl ? 'Edit Audio' : '+ Add Audio'}
+                      {section.audioUrl && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--sc-accent)]" />
+                      )}
+                    </button>
+                  )}
+                </div>
+
+                {/* Side-by-side reading toggle (reading sections / sections with passage) */}
+                {(section.skill === 'reading' || section.passage?.trim()) && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const effective =
+                          section.sideBySideReading ??
+                          Boolean(test.settings.sideBySideReading);
+                        updateSection(section.id, (sec) => ({
+                          ...sec,
+                          sideBySideReading: !effective,
+                        }));
+                      }}
+                      aria-pressed={Boolean(
+                        section.sideBySideReading ??
+                          test.settings.sideBySideReading
+                      )}
+                      className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold cursor-pointer ${
+                        (section.sideBySideReading ??
+                          test.settings.sideBySideReading)
+                          ? 'border-[var(--sc-complement)] bg-[var(--sc-complement-soft)] text-[var(--sc-complement-ink)]'
+                          : 'border-[var(--sc-border)] bg-[var(--sc-surface)] text-[var(--sc-muted)] hover:sc-ink'
+                      }`}
+                    >
+                      <Columns2 className="h-3.5 w-3.5" />
+                      Side-by-side reading: {(section.sideBySideReading ?? test.settings.sideBySideReading) ? 'On' : 'Off'}
+                    </button>
+                  </div>
+                )}
 
                 {/* Collapsible Section Burmese Translation */}
                 <div>
@@ -1120,7 +1319,7 @@ export function BuilderPage() {
                         [section.id]: !prev[section.id],
                       }))
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-[#6E2430]/30 hover:bg-[#F3EFE6]/50 hover:text-[#6E2430] cursor-pointer"
+                    className="sc-chip-add inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold cursor-pointer"
                   >
                     <Languages className="h-3.5 w-3.5" />
                     <span>Add Burmese translation (Optional)</span>
@@ -1135,9 +1334,9 @@ export function BuilderPage() {
                   </button>
 
                   {openSectionMy[section.id] && (
-                    <div className="mt-2 space-y-2.5 rounded-xl border border-[#F3EFE6] bg-[#F3EFE6]/45 p-3.5">
+                    <div className="sc-panel-soft mt-2 space-y-2.5 rounded-xl p-3.5">
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        <label className="block text-[11px] font-semibold sc-muted mb-1">
                           Section Title (Burmese / <span lang="my">မြန်မာ</span>)
                         </label>
                         <input
@@ -1151,11 +1350,11 @@ export function BuilderPage() {
                             }))
                           }
                           placeholder="အပိုင်းခေါင်းစဉ်ကို မြန်မာလို ရေးပါ..."
-                          className="font-my w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#6E2430] focus:outline-none"
+                          className="font-my field-control min-h-10 w-full rounded-xl px-3 py-1.5 text-sm"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        <label className="block text-[11px] font-semibold sc-muted mb-1">
                           Reading Passage (Burmese /{' '}
                           <span lang="my">မြန်မာ</span>)
                         </label>
@@ -1170,7 +1369,7 @@ export function BuilderPage() {
                             }))
                           }
                           placeholder="ဖတ်ရှုရန် စာပိုဒ် ဘာသာပြန်ကို ဤနေရာတွင် ထည့်ပါ..."
-                          className="font-my w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#6E2430] focus:outline-none"
+                          className="font-my field-control w-full rounded-xl px-3 py-2 text-xs sm:text-sm"
                         />
                       </div>
                     </div>
@@ -1200,6 +1399,9 @@ export function BuilderPage() {
                         questions: sec.questions.filter((q) => q.id !== question.id),
                       }))
                     }
+                    onDuplicate={() =>
+                      duplicateQuestionInSection(section.id, qIdx)
+                    }
                     onMove={(dir) => moveQuestionInSection(section.id, qIdx, dir)}
                   />
                 ))}
@@ -1207,7 +1409,7 @@ export function BuilderPage() {
                 <button
                   type="button"
                   onClick={() => addQuestionToSection(section.id)}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 py-3 text-sm font-semibold text-slate-600 hover:border-indigo-400 hover:bg-indigo-50/50 hover:text-indigo-700 cursor-pointer"
+                  className="sc-chip-add w-full inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border-dashed py-3 text-sm font-semibold cursor-pointer"
                 >
                   <Plus className="h-4 w-4" />
                   Add Question to {section.title || `Section ${sIdx + 1}`}

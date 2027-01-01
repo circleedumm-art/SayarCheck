@@ -68,11 +68,15 @@ export function AppShell({ children }: AppShellProps) {
       <header className="sticky top-0 z-30 no-print px-3 pt-3 sm:px-6 lg:px-8">
         <div className="glass-card mx-auto flex h-14 sm:h-15 max-w-7xl items-center justify-between rounded-2xl sm:rounded-full px-3.5 sm:px-5 gap-3">
           <div className="flex items-center gap-5 min-w-0">
-            <Link to="/dashboard" className="shrink-0 spring-press">
+            <Link
+              to="/dashboard"
+              className="shrink-0 spring-press rounded-full"
+              aria-label="SayarCheck dashboard"
+            >
               <Logo size="md" />
             </Link>
 
-            <nav className="hidden lg:flex items-center gap-1" aria-label="Primary">
+            <nav className="hidden lg:flex items-center gap-1.5" aria-label="Primary">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const active = isActive(item.to);
@@ -80,13 +84,17 @@ export function AppShell({ children }: AppShellProps) {
                   <Link
                     key={item.to}
                     to={item.to}
-                    className={`island-pill-spring inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold active:scale-[0.96] ${
+                    aria-current={active ? 'page' : undefined}
+                    className={`island-pill-spring inline-flex min-h-10 items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold active:scale-[0.96] ${
                       active
-                        ? 'bg-brand-gradient text-white shadow-sm'
+                        ? 'bg-brand-gradient text-white shadow-md ring-1 ring-black/5'
                         : 'sc-muted hover:bg-[var(--sc-surface-tint)] hover:text-[var(--sc-ink)]'
                     }`}
                   >
-                    <Icon className="h-4 w-4" />
+                    <Icon
+                      className="h-4 w-4 shrink-0"
+                      strokeWidth={active ? 2.35 : 2}
+                    />
                     {item.label}
                   </Link>
                 );
@@ -113,7 +121,7 @@ export function AppShell({ children }: AppShellProps) {
             <button
               type="button"
               onClick={handleQuickMoodToggle}
-              className="glass-pill spring-press inline-flex h-8.5 w-8.5 items-center justify-center rounded-full sc-muted hover:text-[var(--sc-primary)] cursor-pointer"
+              className="glass-pill spring-press inline-flex h-10 w-10 items-center justify-center rounded-full sc-muted hover:text-[var(--sc-primary)] cursor-pointer"
               title={`Switch to ${nextModeLabel} mode · ${activeThemeName} (${modeLabel})`}
               aria-label={`Switch to ${nextModeLabel} mode. Current: ${activeThemeName}, ${modeLabel} appearance.`}
               aria-pressed={isDark}
@@ -124,7 +132,7 @@ export function AppShell({ children }: AppShellProps) {
             <Link
               to="/t/TRV101"
               target="_blank"
-              className="glass-pill spring-press hidden xl:inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold sc-muted hover:text-[var(--sc-primary)]"
+              className="glass-pill spring-press hidden xl:inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold sc-muted hover:text-[var(--sc-primary)]"
             >
               Student View
               <ExternalLink className="h-3.5 w-3.5" />
@@ -143,7 +151,7 @@ export function AppShell({ children }: AppShellProps) {
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="glass-pill spring-press inline-flex h-8.5 w-8.5 items-center justify-center rounded-full sc-muted hover:text-[var(--sc-accent)] cursor-pointer"
+                className="glass-pill spring-press inline-flex h-10 w-10 items-center justify-center rounded-full sc-muted hover:text-[var(--sc-accent)] cursor-pointer"
                 title="Sign out"
                 aria-label="Sign out"
               >
@@ -164,7 +172,7 @@ export function AppShell({ children }: AppShellProps) {
         aria-label="Mobile navigation"
         className="lg:hidden fixed bottom-island-safe left-1/2 -translate-x-1/2 z-40 no-print"
       >
-        <div className="dynamic-island inline-flex items-center gap-1 rounded-full p-1.5">
+        <div className="dynamic-island inline-flex items-center gap-1.5 rounded-full p-1.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.to);
@@ -173,9 +181,9 @@ export function AppShell({ children }: AppShellProps) {
                 key={item.to}
                 to={item.to}
                 aria-current={active ? 'page' : undefined}
-                className={`island-pill-spring inline-flex items-center gap-1.5 rounded-full active:scale-[0.94] whitespace-nowrap ${
+                className={`island-pill-spring inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full active:scale-[0.94] whitespace-nowrap ${
                   active
-                    ? 'bg-brand-gradient px-4 py-2.5 text-white shadow-md'
+                    ? 'bg-brand-gradient px-4 py-2.5 text-white shadow-md ring-1 ring-white/20'
                     : 'px-3.5 py-2.5 text-[var(--sc-island-muted)] hover:text-[var(--sc-island-ink)] hover:bg-white/10'
                 }`}
               >
@@ -195,7 +203,7 @@ export function AppShell({ children }: AppShellProps) {
             title={`Switch to ${nextModeLabel} mode`}
             aria-label={`Switch to ${nextModeLabel} mode. Current: ${modeLabel} appearance.`}
             aria-pressed={isDark}
-            className="island-pill-spring inline-flex items-center justify-center rounded-full p-2.5 text-[var(--sc-island-muted)] hover:text-[var(--sc-island-ink)] hover:bg-white/10 active:scale-[0.94]"
+            className="island-pill-spring inline-flex min-h-11 min-w-11 items-center justify-center rounded-full p-3 text-[var(--sc-island-muted)] hover:text-[var(--sc-island-ink)] hover:bg-white/10 active:scale-[0.94]"
           >
             {isDark ? (
               <Sun className="h-4.5 w-4.5 shrink-0" />
@@ -216,7 +224,7 @@ export function AppShell({ children }: AppShellProps) {
             target="_blank"
             title={isResultsOrBuilder ? 'Preview Student View' : 'Open Student View'}
             aria-label="Open Student View"
-            className="island-pill-spring inline-flex items-center gap-1.5 rounded-full px-3 py-2.5 text-[var(--sc-island-muted)] hover:text-[var(--sc-island-ink)] hover:bg-white/10 active:scale-[0.94]"
+            className="island-pill-spring inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 py-3 text-[var(--sc-island-muted)] hover:text-[var(--sc-island-ink)] hover:bg-white/10 active:scale-[0.94]"
           >
             <Eye className="h-4.5 w-4.5 shrink-0" />
           </Link>

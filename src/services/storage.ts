@@ -22,6 +22,7 @@ import type {
   TeacherProfile,
   Test,
 } from '../types/sayarcheck';
+import { stripUndefinedProperties } from '../utils/examAssignments';
 
 const TESTS_KEY = 'sayarcheck_demo_tests_v1';
 const SUBMISSIONS_KEY = 'sayarcheck_demo_submissions_v1';
@@ -252,15 +253,34 @@ export async function getTestByShareCode(shareCode: string, useDemo: boolean): P
 }
 
 export async function saveTest(test: Test, useDemo: boolean): Promise<Test> {
-  const updated: Test = {
+  const updated: Test = stripUndefinedProperties({
     ...test,
     shareCode: test.shareCode.trim().toUpperCase(),
     updatedAt: new Date().toISOString(),
-  };
+  });
 
   if (shouldUseFirestore(useDemo) && db) {
-    await setDoc(doc(db, 'tests', updated.id), updated);
-    return updated;
+    const id = (updated.id || '').trim();
+    const ownerId = (updated.ownerId || '').trim();
+    if (!id) throw new Error('Cannot save test: missing test id.');
+    if (!ownerId) throw new Error('Cannot save test: missing ownerId.');
+    const payload = stripUndefinedProperties({
+      ...updated,
+      id,
+      ownerId,
+      title: (updated.title || '').trim() || 'Untitled Test',
+      description: updated.description ?? '',
+    });
+    try {
+      await setDoc(doc(db, 'tests', payload.id), payload);
+    } catch (error) {
+      console.error(
+        `SayarCheck: Firestore rejected test "${payload.id}":`,
+        error
+      );
+      throw error;
+    }
+    return payload;
   }
 
   ensureDemoSeeded();
@@ -347,24 +367,86 @@ export async function getSubmissionById(
   return submissions.find((s) => s.id === normalized) ?? null;
 }
 
+function normalizeSubmissionForWrite(submission: Submission): Submission {
+  const id = (submission.id || '').trim();
+  const testId = (submission.testId || '').trim();
+  const ownerId = (submission.ownerId || '').trim();
+  const studentName = (submission.studentName || '').trim() || 'Student';
+
+  if (!id) throw new Error('Cannot save submission: missing submission id.');
+  if (!testId) throw new Error('Cannot save submission: missing testId.');
+  if (!ownerId) throw new Error('Cannot save submission: missing ownerId.');
+
+  const normalized: Submission = {
+    ...submission,
+    id,
+    testId,
+    ownerId,
+    studentName,
+    answers: matchAnswers(submission.answers),
+  };
+
+  const studentRef =
+    typeof submission.studentRef === 'string' ? submission.studentRef.trim() : '';
+  if (studentRef) normalized.studentRef = studentRef;
+  else delete normalized.studentRef;
+
+  const studentCode =
+    typeof submission.studentCode === 'string' ? submission.studentCode.trim() : '';
+  if (studentCode) normalized.studentCode = studentCode;
+  else delete normalized.studentCode;
+
+  if (submission.integrityLog === undefined) {
+    delete normalized.integrityLog;
+  }
+  if (submission.manualGrades === undefined) {
+    delete normalized.manualGrades;
+  }
+
+  return stripUndefinedProperties(normalized);
+}
+
+function matchAnswers(
+  answers: Record<string, AnswerValue> | undefined
+): Record<string, AnswerValue> {
+  if (!answers) return {};
+  const cleaned = stripUndefinedProperties(answers);
+  // Drop answer entries that were undefined so Firestore never sees them.
+  const result: Record<string, AnswerValue> = {};
+  for (const [questionId, value] of Object.entries(cleaned)) {
+    if (value !== undefined) result[questionId] = value;
+  }
+  return result;
+}
+
 export async function saveSubmission(
   submission: Submission,
   useDemo: boolean
 ): Promise<Submission> {
+  const normalized = normalizeSubmissionForWrite(submission);
+
   if (shouldUseFirestore(useDemo) && db) {
-    await setDoc(doc(db, 'submissions', submission.id), submission);
-    return submission;
+    try {
+      await setDoc(doc(db, 'submissions', normalized.id), normalized);
+    } catch (error) {
+      console.error(
+        `SayarCheck: Firestore rejected submission "${normalized.id}" for test "${normalized.testId}":`,
+        error
+      );
+      throw error;
+    }
+    return normalized;
   }
   ensureDemoSeeded();
   const submissions = readJson<Submission[]>(SUBMISSIONS_KEY, []);
-  const idx = submissions.findIndex((s) => s.id === submission.id);
+  const idx = submissions.findIndex((s) => s.id === normalized.id);
   if (idx >= 0) {
-    submissions[idx] = submission;
+    submissions[idx] = normalized;
   } else {
-    submissions.unshift(submission);
+    submissions.unshift(normalized);
   }
   writeJson(SUBMISSIONS_KEY, submissions);
-  return submission;
+  return normalized;
 }
 
 export function getStudentDraftKey(shareCode: string): string {
@@ -456,10 +538,11 @@ export async function saveIntegrationConfig(
   config: IntegrationConfig,
   useDemo: boolean
 ): Promise<IntegrationConfig> {
+  const sanitized = stripUndefinedProperties(config);
   if (shouldUseFirestore(useDemo) && db) {
-    await setDoc(doc(db, 'integrations', ownerId), config);
-    return config;
+    await setDoc(doc(db, 'integrations', ownerId), sanitized);
+    return sanitized;
   }
-  writeJson(getIntegrationStorageKey(ownerId), config);
-  return config;
+  writeJson(getIntegrationStorageKey(ownerId), sanitized);
+  return sanitized;
 }

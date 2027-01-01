@@ -61,7 +61,8 @@ export function TrueFalseNGInput({
             key={item.key}
             type="button"
             onClick={() => onChange(item.key)}
-            className={`press-bounce cursor-pointer border px-4 py-3 text-center text-sm font-bold ${
+            aria-pressed={selected}
+            className={`press-bounce min-h-12 cursor-pointer border-2 px-4 py-3.5 text-center text-sm font-bold ${
               mode === 'quiz' ? 'rounded-2xl' : mode === 'exam' ? 'rounded-md' : 'rounded-xl'
             } ${selected ? `${activeClass} ${mode === 'exam' ? '' : 'animate-snap-pop'}` : idleClass}`}
           >
@@ -175,10 +176,11 @@ export function MatchingInput({
                 <div className="flex items-start justify-between gap-2">
                   <button
                     type="button"
+                    aria-pressed={isActive}
                     onClick={() =>
                       setSelectedLeft((prev) => (prev === pair.id ? null : pair.id))
                     }
-                    className="press-bounce flex items-start gap-2.5 text-left flex-1 cursor-pointer"
+                    className="press-bounce flex min-h-10 items-start gap-2.5 rounded-lg text-left flex-1 cursor-pointer"
                   >
                     <span
                       className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md border text-[11px] font-bold ${colorClass}`}
@@ -204,10 +206,11 @@ export function MatchingInput({
                     <button
                       type="button"
                       onClick={() => assignPair(pair.id, '')}
-                      className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                      className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                       title={pickText(PORTAL_STRINGS.room.unpair, locale)}
+                      aria-label={pickText(PORTAL_STRINGS.room.unpair, locale)}
                     >
-                      <X className="h-3.5 w-3.5" />
+                      <X className="h-4 w-4" />
                     </button>
                   )}
                 </div>
@@ -219,7 +222,7 @@ export function MatchingInput({
                     value={matchedRightId ?? ''}
                     onChange={(e) => assignPair(pair.id, e.target.value)}
                     lang={isMyUI ? 'my' : 'en'}
-                    className={`flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none ${
+                    className={`field-control field-select min-h-10 flex-1 rounded-xl px-3 py-2 text-xs font-medium ${
                       isMyUI ? 'font-my' : ''
                     }`}
                   >
@@ -275,12 +278,13 @@ export function MatchingInput({
                     assignPair(ownerLeftId, '');
                   }
                 }}
-                className={`press-bounce w-full flex items-center justify-between gap-2 rounded-xl border px-3.5 py-3 text-left text-sm cursor-pointer ${
+                aria-pressed={Boolean(selectedLeft || ownerIdx >= 0)}
+                className={`press-bounce w-full min-h-[52px] flex items-center justify-between gap-2 rounded-xl border-2 px-3.5 py-3 text-left text-sm cursor-pointer ${
                   selectedLeft
-                    ? 'border-dashed border-indigo-400 bg-indigo-50/40 hover:bg-indigo-50'
+                    ? 'border-dashed border-[var(--sc-complement)] bg-[var(--sc-complement-soft)]/60'
                     : ownerIdx >= 0
-                    ? 'border-slate-300 bg-white animate-snap-pop'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
+                    ? 'border-[var(--sc-complement)] bg-[var(--sc-complement-soft)] animate-snap-pop'
+                    : 'border-slate-200 bg-white hover:border-[var(--sc-complement)]'
                 }`}
               >
                 <span className="flex-1 min-w-0">
@@ -417,7 +421,7 @@ export function ReorderingInput({
                   onClick={() => move(idx, idx - 1)}
                   title={pickText(PORTAL_STRINGS.room.moveUp, locale)}
                   aria-label={pickText(PORTAL_STRINGS.room.moveUp, locale)}
-                  className="press-bounce rounded-lg border border-slate-200 bg-slate-50 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                  className="press-bounce inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 p-2 text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
                 >
                   <ArrowUp className="h-3.5 w-3.5" />
                 </button>
@@ -427,7 +431,7 @@ export function ReorderingInput({
                   onClick={() => move(idx, idx + 1)}
                   title={pickText(PORTAL_STRINGS.room.moveDown, locale)}
                   aria-label={pickText(PORTAL_STRINGS.room.moveDown, locale)}
-                  className="press-bounce rounded-lg border border-slate-200 bg-slate-50 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                  className="press-bounce inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 p-2 text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
                 >
                   <ArrowDown className="h-3.5 w-3.5" />
                 </button>
@@ -558,7 +562,8 @@ export function WordBankInput({
                   const dropped = e.dataTransfer.getData('text/plain');
                   if (dropped) placeWordInBlank(idx, dropped);
                 }}
-                className={`press-bounce mx-1.5 inline-flex min-w-[92px] items-center justify-center rounded-lg border-2 px-3 py-1 text-sm font-bold align-baseline cursor-pointer ${
+                aria-label={`Blank ${idx + 1}`}
+                className={`press-bounce mx-1.5 inline-flex min-h-10 min-w-[92px] items-center justify-center rounded-lg border-2 px-3 py-1.5 text-sm font-bold align-baseline cursor-pointer ${
                   blanks[idx]
                     ? `animate-snap-pop ${
                         mode === 'quiz'
@@ -616,7 +621,8 @@ export function WordBankInput({
                     setSelectedWord(item.word);
                   }}
                   onClick={() => handleBankWordTap(item.word)}
-                  className={`press-bounce rounded-xl border px-3.5 py-2 text-sm font-semibold cursor-pointer shadow-2xs ${
+                  aria-pressed={active}
+                  className={`press-bounce min-h-10 rounded-xl border-2 px-4 py-2.5 text-sm font-semibold cursor-pointer shadow-2xs ${
                     active
                       ? `${chipActive} animate-snap-pop`
                       : 'border-slate-200 bg-slate-50 text-slate-800 hover:border-slate-400 hover:bg-slate-100'

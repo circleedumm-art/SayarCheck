@@ -25,7 +25,9 @@ function trimmed(value: unknown): string {
 /** Removes undefined values recursively so Firestore never receives them. */
 export function stripUndefinedProperties<T>(value: T): T {
   if (Array.isArray(value)) {
-    return value.map((item) => stripUndefinedProperties(item)) as T;
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => stripUndefinedProperties(item)) as T;
   }
   if (
     value &&

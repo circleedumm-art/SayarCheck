@@ -5,9 +5,13 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Copy,
+  Image as ImageIcon,
   Languages,
+  Lightbulb,
   Plus,
   Trash2,
+  Volume2,
   X,
 } from 'lucide-react';
 import {
@@ -28,6 +32,7 @@ interface QuestionEditorProps {
   totalInSection: number;
   onChange: (updated: Question) => void;
   onDelete: () => void;
+  onDuplicate: () => void;
   onMove: (direction: -1 | 1) => void;
 }
 
@@ -50,6 +55,7 @@ export function QuestionEditor({
   totalInSection,
   onChange,
   onDelete,
+  onDuplicate,
   onMove,
 }: QuestionEditorProps) {
   const hasAnyMy = Boolean(
@@ -58,6 +64,15 @@ export function QuestionEditor({
       question.options?.some((o) => o.textMy?.trim())
   );
   const [showBurmese, setShowBurmese] = useState(hasAnyMy);
+  const [showAudio, setShowAudio] = useState(Boolean(question.audioUrl));
+  const [showImage, setShowImage] = useState(Boolean(question.imageUrl?.trim()));
+  const hasExtraNotes = Boolean(
+    question.hint?.trim() ||
+      question.hintMy?.trim() ||
+      question.explanation?.trim() ||
+      question.explanationMy?.trim()
+  );
+  const [showExtra, setShowExtra] = useState(hasExtraNotes);
 
   const isChoiceType =
     question.type === 'mcq_single' ||
@@ -231,7 +246,7 @@ export function QuestionEditor({
   };
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3.5">
+    <div className="sc-panel rounded-2xl p-4 sm:p-5 space-y-4">
       {/* Top Toolbar */}
       <div className="flex flex-wrap items-center gap-2 justify-between">
         <div className="flex flex-wrap items-center gap-2">
@@ -242,7 +257,8 @@ export function QuestionEditor({
           <select
             value={question.type}
             onChange={(e) => handleTypeChange(e.target.value as QuestionType)}
-            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:border-indigo-500 focus:outline-none"
+            className="field-control field-select min-h-10 rounded-xl px-3 py-2 text-xs font-semibold"
+            aria-label="Question type"
           >
             {QUESTION_TYPES.map((t) => (
               <option key={t} value={t}>
@@ -256,7 +272,8 @@ export function QuestionEditor({
             onChange={(e) =>
               onChange({ ...question, skill: e.target.value as SkillTag })
             }
-            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 focus:border-indigo-500 focus:outline-none"
+            className="field-control field-select min-h-10 rounded-xl px-3 py-2 text-xs font-medium"
+            aria-label="Skill tag"
           >
             {ALL_SKILLS.map((skill) => (
               <option key={skill} value={skill}>
@@ -265,7 +282,7 @@ export function QuestionEditor({
             ))}
           </select>
 
-          <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-600">
+          <label className="sc-panel-soft inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs sc-muted">
             <span>Pts</span>
             <input
               type="number"
@@ -278,37 +295,51 @@ export function QuestionEditor({
                   points: Math.max(1, Number(e.target.value) || 1),
                 })
               }
-              className="w-12 text-center font-semibold text-slate-900 focus:outline-none"
+              className="w-12 bg-transparent text-center font-semibold sc-ink focus:outline-none"
+              aria-label="Question points"
             />
           </label>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onDuplicate}
+            className="sc-icon-btn inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+            title="Duplicate question"
+            aria-label="Duplicate question"
+          >
+            <Copy className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Duplicate</span>
+          </button>
           <button
             type="button"
             disabled={index === 0}
             onClick={() => onMove(-1)}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 disabled:opacity-30 cursor-pointer"
+            className="sc-icon-btn rounded-lg p-2 disabled:opacity-30"
             title="Move question up"
+            aria-label="Move question up"
           >
-            <ArrowUp className="h-3.5 w-3.5" />
+            <ArrowUp className="h-4 w-4" />
           </button>
           <button
             type="button"
             disabled={index === totalInSection - 1}
             onClick={() => onMove(1)}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 disabled:opacity-30 cursor-pointer"
+            className="sc-icon-btn rounded-lg p-2 disabled:opacity-30"
             title="Move question down"
+            aria-label="Move question down"
           >
-            <ArrowDown className="h-3.5 w-3.5" />
+            <ArrowDown className="h-4 w-4" />
           </button>
           <button
             type="button"
             onClick={onDelete}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+            className="sc-icon-btn sc-icon-btn-danger rounded-lg p-2"
             title="Delete question"
+            aria-label="Delete question"
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            <Trash2 className="h-4 w-4" />
           </button>
         </div>
       </div>
@@ -320,7 +351,7 @@ export function QuestionEditor({
           value={question.prompt}
           onChange={(e) => onChange({ ...question, prompt: e.target.value })}
           placeholder="Enter your question prompt..."
-          className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
+          className="field-control w-full rounded-xl px-3.5 py-2.5 text-sm"
         />
         {question.type === 'dropdown' && (
           <p className="mt-1 text-[11px] text-slate-400">
@@ -334,7 +365,7 @@ export function QuestionEditor({
           <button
             type="button"
             onClick={() => setShowBurmese((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-[#6E2430]/30 hover:bg-[#F3EFE6]/50 hover:text-[#6E2430] cursor-pointer"
+            className="sc-chip-add inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold cursor-pointer"
           >
             <Languages className="h-3.5 w-3.5" />
             <span>Add Burmese translation (Optional)</span>
@@ -408,13 +439,14 @@ export function QuestionEditor({
                   <button
                     type="button"
                     onClick={() => toggleCorrectOption(opt.id)}
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center border cursor-pointer ${
-                      question.type === 'mcq_multi' ? 'rounded-md' : 'rounded-full'
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center border-2 cursor-pointer ${
+                      question.type === 'mcq_multi' ? 'rounded-lg' : 'rounded-full'
                     } ${
                       isCorrect
-                        ? 'border-emerald-600 bg-emerald-600 text-white'
-                        : 'border-slate-300 bg-white text-transparent hover:border-emerald-400'
+                        ? 'border-[var(--sc-complement)] bg-[var(--sc-complement)] text-white shadow-sm'
+                        : 'border-[var(--sc-border-strong)] bg-[var(--sc-surface-strong)] text-transparent hover:border-[var(--sc-complement)]'
                     }`}
+                    aria-pressed={isCorrect}
                     title={isCorrect ? 'Correct answer' : 'Mark as correct'}
                     aria-label="Toggle correct option"
                   >
@@ -425,17 +457,15 @@ export function QuestionEditor({
                     value={opt.text}
                     onChange={(e) => updateOptionText(opt.id, e.target.value)}
                     placeholder="Option text..."
-                    className={`flex-1 rounded-lg border px-3 py-1.5 text-sm focus:outline-none ${
-                      isCorrect
-                        ? 'border-emerald-300 bg-emerald-50/40 text-slate-900 focus:border-emerald-500'
-                        : 'border-slate-200 bg-white text-slate-800 focus:border-indigo-500'
+                    className={`field-control min-h-10 flex-1 rounded-xl px-3 py-1.5 text-sm ${
+                      isCorrect ? 'sc-field-correct' : ''
                     }`}
                   />
                   {(question.options?.length ?? 0) > 2 && (
                     <button
                       type="button"
                       onClick={() => removeOption(opt.id)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                      className="sc-icon-btn sc-icon-btn-danger rounded-lg p-2"
                       aria-label="Remove option"
                     >
                       <X className="h-3.5 w-3.5" />
@@ -450,7 +480,7 @@ export function QuestionEditor({
                       value={opt.textMy ?? ''}
                       onChange={(e) => updateOptionTextMy(opt.id, e.target.value)}
                       placeholder="မြန်မာဘာသာပြန် (ထည့်လိုက ထည့်ပါ)..."
-                      className="font-my w-full rounded-lg border border-slate-200 bg-[#F3EFE6]/30 px-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#6E2430] focus:bg-white focus:outline-none"
+                      className="font-my field-control w-full rounded-lg px-3 py-1.5 text-xs"
                     />
                   </div>
                 )}
@@ -461,9 +491,9 @@ export function QuestionEditor({
           <button
             type="button"
             onClick={addOption}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-indigo-400 hover:text-indigo-700 cursor-pointer"
+            className="sc-chip-add inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold cursor-pointer"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-4 w-4" />
             Add Option
           </button>
         </div>
@@ -471,7 +501,7 @@ export function QuestionEditor({
 
       {/* Short Answer */}
       {question.type === 'short_answer' && (
-        <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-3.5">
+        <div className="sc-panel-soft space-y-3 rounded-xl p-3.5">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
@@ -484,7 +514,7 @@ export function QuestionEditor({
                   onChange({ ...question, correctAnswers: [e.target.value] })
                 }
                 placeholder="e.g. layover"
-                className="w-full rounded-lg border border-emerald-300 bg-emerald-50/40 px-3 py-1.5 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none"
+                className="field-control sc-field-correct min-h-10 w-full rounded-xl px-3 py-1.5 text-sm"
               />
             </div>
             <div>
@@ -498,7 +528,7 @@ export function QuestionEditor({
                   onChange({ ...question, placeholder: e.target.value })
                 }
                 placeholder="Type one word..."
-                className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none"
+                className="field-control min-h-10 w-full rounded-xl px-3 py-1.5 text-sm"
               />
             </div>
           </div>
@@ -514,21 +544,21 @@ export function QuestionEditor({
                   value={variant}
                   onChange={(e) => updateVariant(idx, e.target.value)}
                   placeholder="Alternate accepted spelling or phrase..."
-                  className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+                  className="field-control min-h-10 flex-1 rounded-xl px-3 py-1.5 text-xs"
                 />
                 <button
                   type="button"
                   onClick={() => removeVariant(idx)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                  className="sc-icon-btn sc-icon-btn-danger rounded-lg p-2"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-4 w-4" />
                 </button>
               </div>
             ))}
             <button
               type="button"
               onClick={addVariant}
-              className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700 cursor-pointer"
+              className="sc-chip-add inline-flex min-h-9 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               Add accepted variant
@@ -539,7 +569,7 @@ export function QuestionEditor({
 
       {/* Long Answer */}
       {question.type === 'long_answer' && (
-        <div className="grid gap-3 sm:grid-cols-3 rounded-lg border border-slate-200 bg-white p-3.5">
+        <div className="sc-panel-soft grid gap-3 sm:grid-cols-3 rounded-xl p-3.5">
           <div>
             <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
               Min Words
@@ -555,7 +585,7 @@ export function QuestionEditor({
                 })
               }
               placeholder="e.g. 80"
-              className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              className="field-control min-h-10 w-full rounded-xl px-3 py-1.5 text-sm"
             />
           </div>
           <div>
@@ -573,7 +603,7 @@ export function QuestionEditor({
                 })
               }
               placeholder="e.g. 220"
-              className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              className="field-control min-h-10 w-full rounded-xl px-3 py-1.5 text-sm"
             />
           </div>
           <div>
@@ -587,7 +617,7 @@ export function QuestionEditor({
                 onChange({ ...question, placeholder: e.target.value })
               }
               placeholder="Write your essay..."
-              className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              className="field-control min-h-10 w-full rounded-xl px-3 py-1.5 text-sm"
             />
           </div>
         </div>
@@ -595,7 +625,7 @@ export function QuestionEditor({
 
       {/* True / False / Not Given */}
       {question.type === 'true_false_ng' && (
-        <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-2">
+        <div className="sc-panel-soft rounded-xl p-3.5 space-y-2">
           <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             Correct Answer
           </span>
@@ -611,11 +641,12 @@ export function QuestionEditor({
                   key={item.key}
                   type="button"
                   onClick={() => onChange({ ...question, correctAnswers: [item.key] })}
-                  className={`rounded-lg border py-2 text-xs font-semibold cursor-pointer ${
+                  className={`min-h-11 rounded-xl border-2 px-3 py-2 text-xs font-semibold cursor-pointer ${
                     active
-                      ? 'border-emerald-600 bg-emerald-600 text-white'
-                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      ? 'border-[var(--sc-complement)] bg-[var(--sc-complement)] text-white shadow-sm'
+                      : 'border-[var(--sc-border)] bg-[var(--sc-surface)] sc-ink hover:border-[var(--sc-complement)]'
                   }`}
+                  aria-pressed={active}
                 >
                   {item.label}
                 </button>
@@ -627,12 +658,12 @@ export function QuestionEditor({
 
       {/* Matching Pairs */}
       {question.type === 'matching' && (
-        <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-2.5">
+        <div className="sc-panel-soft rounded-xl p-3.5 space-y-2.5">
           <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             Correct Pairs (shuffled automatically for students)
           </span>
           {(question.pairs ?? []).map((pair, idx) => (
-            <div key={pair.id} className="space-y-1.5 rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
+            <div key={pair.id} className="sc-panel space-y-1.5 rounded-xl p-2.5">
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <span className="text-[11px] font-bold text-slate-400 shrink-0 w-6">
                   #{idx + 1}
@@ -649,7 +680,7 @@ export function QuestionEditor({
                     })
                   }
                   placeholder="Left item..."
-                  className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none"
+                  className="field-control min-h-10 flex-1 rounded-xl px-3 py-1.5 text-sm"
                 />
                 <span className="hidden sm:inline text-slate-400">↔</span>
                 <input
@@ -664,7 +695,7 @@ export function QuestionEditor({
                     })
                   }
                   placeholder="Matching right item..."
-                  className="flex-1 rounded-lg border border-emerald-200 bg-emerald-50/30 px-3 py-1.5 text-sm focus:border-emerald-500 focus:outline-none"
+                  className="field-control sc-field-correct min-h-10 flex-1 rounded-xl px-3 py-1.5 text-sm"
                 />
                 {(question.pairs?.length ?? 0) > 2 && (
                   <button
@@ -675,7 +706,7 @@ export function QuestionEditor({
                         pairs: (question.pairs ?? []).filter((p) => p.id !== pair.id),
                       })
                     }
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer self-end sm:self-auto"
+                    className="sc-icon-btn sc-icon-btn-danger rounded-lg p-2 self-end sm:self-auto"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -728,9 +759,9 @@ export function QuestionEditor({
                 ],
               })
             }
-            className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-indigo-400 hover:text-indigo-700 cursor-pointer"
+            className="sc-chip-add inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold cursor-pointer"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-4 w-4" />
             Add Pair
           </button>
         </div>
@@ -738,7 +769,7 @@ export function QuestionEditor({
 
       {/* Reordering / Sequence */}
       {question.type === 'reordering' && (
-        <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-2.5">
+        <div className="sc-panel-soft rounded-xl p-3.5 space-y-2.5">
           <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             Items in Correct Order (shuffled for students)
           </span>
@@ -773,7 +804,7 @@ export function QuestionEditor({
                         ),
                       })
                     }
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                    className="sc-icon-btn sc-icon-btn-danger rounded-lg p-2"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -811,9 +842,9 @@ export function QuestionEditor({
                 ],
               })
             }
-            className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-indigo-400 hover:text-indigo-700 cursor-pointer"
+            className="sc-chip-add inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold cursor-pointer"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-4 w-4" />
             Add Item
           </button>
         </div>
@@ -821,7 +852,7 @@ export function QuestionEditor({
 
       {/* Word Bank */}
       {question.type === 'word_bank' && (
-        <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-3">
+        <div className="sc-panel-soft rounded-xl p-3.5 space-y-3">
           <div>
             <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
               Sentence Template (use ___ for each blank)
@@ -833,7 +864,7 @@ export function QuestionEditor({
                 onChange({ ...question, sentenceTemplate: e.target.value })
               }
               placeholder="She ___ to school every ___."
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              className="field-control w-full rounded-xl px-3 py-2 text-sm"
             />
           </div>
 
@@ -850,7 +881,7 @@ export function QuestionEditor({
                   onChange({ ...question, sentenceTemplateMy: e.target.value })
                 }
                 placeholder="စာကြောင်း အဓိပ္ပာယ် ဘာသာပြန်..."
-                className="font-my w-full rounded-lg border border-slate-200 bg-[#F3EFE6]/30 px-3 py-1.5 text-xs focus:border-[#6E2430] focus:outline-none"
+                className="font-my field-control w-full rounded-xl px-3 py-1.5 text-xs"
               />
             </div>
           )}
@@ -872,7 +903,7 @@ export function QuestionEditor({
                 })
               }
               placeholder="goes, morning, went, yesterday"
-              className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none"
+              className="field-control min-h-10 w-full rounded-xl px-3 py-1.5 text-sm"
             />
           </div>
 
@@ -894,7 +925,7 @@ export function QuestionEditor({
                 })
               }
               placeholder="goes, morning"
-              className="w-full rounded-lg border border-emerald-300 bg-emerald-50/40 px-3 py-1.5 text-sm focus:border-emerald-500 focus:outline-none"
+              className="field-control sc-field-correct min-h-10 w-full rounded-xl px-3 py-1.5 text-sm"
             />
           </div>
         </div>
@@ -902,7 +933,7 @@ export function QuestionEditor({
 
       {/* Speaking Audio Response */}
       {question.type === 'audio_response' && (
-        <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-3">
+        <div className="sc-panel-soft rounded-xl p-3.5 space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
@@ -919,7 +950,7 @@ export function QuestionEditor({
                     prepSeconds: Math.max(0, Number(e.target.value) || 0),
                   })
                 }
-                className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none"
+                className="field-control min-h-10 w-full rounded-xl px-3 py-1.5 text-sm"
               />
             </div>
             <div>
@@ -937,7 +968,7 @@ export function QuestionEditor({
                     maxRecordSeconds: Math.max(10, Number(e.target.value) || 60),
                   })
                 }
-                className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none"
+                className="field-control min-h-10 w-full rounded-xl px-3 py-1.5 text-sm"
               />
             </div>
             <label className="flex items-center gap-2 pt-5 text-xs font-semibold text-slate-700 cursor-pointer">
@@ -959,15 +990,245 @@ export function QuestionEditor({
         </div>
       )}
 
-      {/* Optional Listening Audio per Question */}
-      <AudioFieldEditor
-        audioUrl={question.audioUrl}
-        maxAudioPlays={question.maxAudioPlays}
-        label="Optional Question Audio (Listening)"
-        onChange={({ audioUrl, maxAudioPlays }) =>
-          onChange({ ...question, audioUrl, maxAudioPlays })
-        }
-      />
+      {/* Optional media & notes collapsed by default unless already saved */}
+      <div className="space-y-2.5 pt-1 border-t border-[var(--sc-border)]">
+        <div className="flex flex-wrap gap-2">
+          {!showAudio && (
+            <button
+              type="button"
+              onClick={() => setShowAudio(true)}
+              className="sc-chip-add inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold cursor-pointer"
+            >
+              <Volume2 className="h-3.5 w-3.5" />
+              {question.audioUrl ? 'Edit Audio' : '+ Add Audio'}
+              {question.audioUrl && (
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--sc-accent)]" />
+              )}
+            </button>
+          )}
+          {!showImage && (
+            <button
+              type="button"
+              onClick={() => setShowImage(true)}
+              className="sc-chip-add inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold cursor-pointer"
+            >
+              <ImageIcon className="h-3.5 w-3.5" />
+              {question.imageUrl?.trim() ? 'Edit Image' : '+ Add Image'}
+              {question.imageUrl?.trim() && (
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--sc-accent)]" />
+              )}
+            </button>
+          )}
+          {!showExtra && (
+            <button
+              type="button"
+              onClick={() => setShowExtra(true)}
+              className="sc-chip-add inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold cursor-pointer"
+            >
+              <Lightbulb className="h-3.5 w-3.5" />
+              {hasExtraNotes ? 'Edit Hint / Explanation' : '+ Add Hint / Explanation'}
+              {hasExtraNotes && (
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--sc-accent)]" />
+              )}
+            </button>
+          )}
+        </div>
+
+        {showAudio && (
+          <div className="sc-panel-soft space-y-2.5 rounded-xl p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider sc-muted">
+                <Volume2 className="h-3.5 w-3.5" />
+                Question Audio (Listening)
+              </span>
+              <div className="flex items-center gap-1.5">
+                {question.audioUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChange({ ...question, audioUrl: undefined, maxAudioPlays: undefined });
+                      setShowAudio(false);
+                    }}
+                    className="rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--sc-accent)] hover:bg-[var(--sc-surface-tint)] cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowAudio(false)}
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--sc-border)] px-2.5 py-1 text-[11px] font-semibold sc-muted hover:sc-ink cursor-pointer"
+                >
+                  <ChevronUp className="h-3 w-3" />
+                  Collapse
+                </button>
+              </div>
+            </div>
+            <AudioFieldEditor
+              audioUrl={question.audioUrl}
+              maxAudioPlays={question.maxAudioPlays}
+              label="Audio file or URL"
+              onChange={({ audioUrl, maxAudioPlays }) =>
+                onChange({ ...question, audioUrl, maxAudioPlays })
+              }
+            />
+          </div>
+        )}
+
+        {showImage && (
+          <div className="sc-panel-soft space-y-2.5 rounded-xl p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider sc-muted">
+                <ImageIcon className="h-3.5 w-3.5" />
+                Question Image
+              </span>
+              <div className="flex items-center gap-1.5">
+                {question.imageUrl?.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChange({ ...question, imageUrl: undefined });
+                      setShowImage(false);
+                    }}
+                    className="rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--sc-accent)] hover:bg-[var(--sc-surface-tint)] cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowImage(false)}
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--sc-border)] px-2.5 py-1 text-[11px] font-semibold sc-muted hover:sc-ink cursor-pointer"
+                >
+                  <ChevronUp className="h-3 w-3" />
+                  Collapse
+                </button>
+              </div>
+            </div>
+            <input
+              type="url"
+              value={question.imageUrl ?? ''}
+              onChange={(e) =>
+                onChange({ ...question, imageUrl: e.target.value || undefined })
+              }
+              placeholder="Paste image URL (https://...)"
+              className="field-control min-h-10 w-full rounded-xl px-3 py-1.5 text-sm"
+            />
+            {question.imageUrl?.trim() && (
+              <img
+                src={question.imageUrl.trim()}
+                alt="Question media preview"
+                className="max-h-48 rounded-lg border border-[var(--sc-border)] object-contain"
+              />
+            )}
+          </div>
+        )}
+
+        {showExtra && (
+          <div className="sc-panel-soft space-y-2.5 rounded-xl p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider sc-muted">
+                <Lightbulb className="h-3.5 w-3.5" />
+                Hint / Explanation
+              </span>
+              <div className="flex items-center gap-1.5">
+                {hasExtraNotes && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChange({
+                        ...question,
+                        hint: undefined,
+                        hintMy: undefined,
+                        explanation: undefined,
+                        explanationMy: undefined,
+                      });
+                      setShowExtra(false);
+                    }}
+                    className="rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--sc-accent)] hover:bg-[var(--sc-surface-tint)] cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowExtra(false)}
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--sc-border)] px-2.5 py-1 text-[11px] font-semibold sc-muted hover:sc-ink cursor-pointer"
+                >
+                  <ChevronUp className="h-3 w-3" />
+                  Collapse
+                </button>
+              </div>
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold sc-muted">
+                  Hint (optional)
+                </label>
+                <input
+                  type="text"
+                  value={question.hint ?? ''}
+                  onChange={(e) =>
+                    onChange({ ...question, hint: e.target.value || undefined })
+                  }
+                  placeholder="A small clue before answering..."
+                  className="field-control min-h-10 w-full rounded-xl px-3 py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold sc-muted">
+                  Hint (Burmese / <span lang="my">မြန်မာ</span>)
+                </label>
+                <input
+                  type="text"
+                  lang="my"
+                  value={question.hintMy ?? ''}
+                  onChange={(e) =>
+                    onChange({ ...question, hintMy: e.target.value || undefined })
+                  }
+                  placeholder="မြန်မာဘာသာဖြင့် အရိပ်အမြွက်..."
+                  className="font-my field-control min-h-10 w-full rounded-xl px-3 py-1.5 text-sm"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold sc-muted">
+                Explanation shown after answer
+              </label>
+              <textarea
+                rows={2}
+                value={question.explanation ?? ''}
+                onChange={(e) =>
+                  onChange({
+                    ...question,
+                    explanation: e.target.value || undefined,
+                  })
+                }
+                placeholder="Explain why the answer is correct..."
+                className="field-control w-full rounded-xl px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold sc-muted">
+                Explanation (Burmese / <span lang="my">မြန်မာ</span>)
+              </label>
+              <textarea
+                rows={2}
+                lang="my"
+                value={question.explanationMy ?? ''}
+                onChange={(e) =>
+                  onChange({
+                    ...question,
+                    explanationMy: e.target.value || undefined,
+                  })
+                }
+                placeholder="အဖြေရှင်းလင်းချက်ကို မြန်မာလို ရေးပါ..."
+                className="font-my field-control w-full rounded-xl px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

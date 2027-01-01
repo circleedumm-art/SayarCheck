@@ -765,6 +765,155 @@
   box-shadow: 0 0 0 4px var(--sc-input-ring);
 }
 
+/* ------------------------------------------------------------------ */
+/* Shared control system: buttons, fields, panels, chips               */
+/* ------------------------------------------------------------------ */
+.btn-brand:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  filter: saturate(0.7);
+  box-shadow: none;
+}
+
+.btn-secondary {
+  background: var(--sc-surface);
+  color: var(--sc-ink);
+  border: 1px solid var(--sc-border-strong);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--sc-ink) 5%, transparent);
+}
+.btn-secondary:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--sc-primary) 42%, var(--sc-border-strong));
+  background: var(--sc-surface-strong);
+}
+.btn-secondary:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.btn-danger-soft {
+  background: color-mix(in srgb, var(--sc-accent) 10%, transparent);
+  color: var(--sc-accent);
+  border: 1px solid color-mix(in srgb, var(--sc-accent) 26%, transparent);
+}
+.btn-danger-soft:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sc-accent) 16%, transparent);
+}
+
+.field-control {
+  background: var(--sc-input-bg);
+  border: 1px solid var(--sc-border-strong);
+  color: var(--sc-ink);
+  transition:
+    border-color 160ms var(--sc-ease),
+    box-shadow 160ms var(--sc-ease),
+    background-color 160ms var(--sc-ease);
+}
+.field-control::placeholder {
+  color: color-mix(in srgb, var(--sc-muted) 68%, transparent);
+}
+.field-control:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--sc-primary) 32%, var(--sc-border-strong));
+}
+.field-control:focus {
+  background: var(--sc-input-focus-bg);
+  border-color: var(--sc-primary);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--sc-input-ring);
+}
+.field-control:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.field-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.1rem;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) calc(50% - 2px),
+    calc(100% - 10px) calc(50% - 2px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+.sc-field-correct {
+  border-color: color-mix(in srgb, var(--sc-complement) 68%, var(--sc-border));
+  background: color-mix(in srgb, var(--sc-complement-soft) 55%, var(--sc-input-bg));
+}
+.sc-panel {
+  background: var(--sc-surface-soft);
+  border: 1px solid var(--sc-border);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--sc-ink) 4%, transparent);
+}
+.sc-panel-soft {
+  background: var(--sc-surface-soft);
+  border: 1px solid var(--sc-border);
+}
+.sc-chip-add {
+  background: var(--sc-surface);
+  border: 1px dashed var(--sc-border-strong);
+  color: var(--sc-muted);
+}
+.sc-chip-add:hover {
+  border-color: color-mix(in srgb, var(--sc-primary) 50%, var(--sc-border-strong));
+  background: var(--sc-surface-tint);
+  color: var(--sc-primary);
+}
+.sc-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sc-muted);
+  transition:
+    color 160ms var(--sc-ease),
+    background-color 160ms var(--sc-ease),
+    border-color 160ms var(--sc-ease),
+    transform 180ms var(--sc-spring);
+}
+.sc-icon-btn:hover:not(:disabled) {
+  background: var(--sc-surface-tint);
+  color: var(--sc-ink);
+}
+.sc-icon-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.sc-icon-btn:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+.sc-icon-btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sc-accent) 12%, transparent);
+  color: var(--sc-accent);
+}
+
+/* Unmistakable keyboard focus across every interactive control */
+:where(a, button, input, select, textarea, summary, [role='button'], [tabindex]):focus-visible {
+  outline: 2px solid var(--sc-primary);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--sc-input-ring);
+}
+.dynamic-island :where(a, button):focus-visible {
+  outline-color: #FFFFFF;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35);
+}
+
+/* Custom checkbox / radio accent + generous hit area */
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--sc-primary);
+}
+label:has(> input[type='checkbox']),
+label:has(> input[type='radio']) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--sc-primary) 28%, transparent);
+  color: var(--sc-ink);
+}
+
 .text-brand-gradient {
   background-image: var(--sc-brand-grad);
   -webkit-background-clip: text;

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import {
   applyManualGrades,
+  cloneQuestion,
   countWords,
   gradeQuestion,
   gradeSubmission,
 } from '../src/utils/grading.ts';
+import { stripUndefinedProperties } from '../src/utils/examAssignments.ts';
 import {
   buildSayarLogExportPayload,
   generateSyncKey,
@@ -314,5 +316,65 @@ assert.equal(
   formatTeacherGreeting({ displayName: 'Sayar Demo Teacher', gender: 'male' }, 'en'),
   'Mingalabar, Sayar Demo!'
 );
+
+
+// 14. Question duplication creates a deep clone with fresh nested ids
+const originalQ = sampleTest.sections[0].questions[0];
+const clonedQ = cloneQuestion(originalQ);
+assert.notEqual(clonedQ, originalQ);
+assert.notEqual(clonedQ.id, originalQ.id);
+assert.equal(clonedQ.prompt, originalQ.prompt);
+assert.equal(clonedQ.type, originalQ.type);
+assert.equal(clonedQ.points, originalQ.points);
+assert.notEqual(clonedQ.options?.[0], originalQ.options?.[0]);
+assert.notEqual(clonedQ.options?.[0].id, originalQ.options?.[0].id);
+assert.notEqual(clonedQ.options?.[1].id, originalQ.options?.[1].id);
+assert.deepEqual(clonedQ.correctAnswers, [clonedQ.options?.[0].id]);
+assert.deepEqual(originalQ.correctAnswers, ['a']);
+if (clonedQ.options?.[0]) clonedQ.options[0].text = 'Changed clone';
+assert.equal(originalQ.options?.[0].text, 'A');
+
+const clonedMatching = cloneQuestion(sampleTest.sections[0].questions[5]);
+assert.equal(clonedMatching.pairs?.length, 4);
+assert.ok(
+  clonedMatching.pairs?.every(
+    (pair, idx) => pair.id !== sampleTest.sections[0].questions[5].pairs?.[idx].id
+  )
+);
+const clonedReordering = cloneQuestion(sampleTest.sections[0].questions[6]);
+assert.equal(clonedReordering.sequenceItems?.length, 3);
+assert.ok(
+  clonedReordering.sequenceItems?.every(
+    (item, idx) =>
+      item.id !== sampleTest.sections[0].questions[6].sequenceItems?.[idx].id
+  )
+);
+
+// 15. Firestore sanitizer strips undefined recursively (objects + arrays)
+const dirtySubmission = {
+  id: 'sub_clean',
+  testId: 't1',
+  ownerId: 'u1',
+  studentName: 'Student',
+  studentRef: undefined,
+  answers: {
+    q1: 'a',
+    q2: undefined,
+    q_speak: {
+      audioDataUrl: 'data:audio/webm;base64,AAA=',
+      durationSeconds: 4,
+      mimeType: undefined,
+    },
+    q_multi: ['a', undefined, 'b'],
+  },
+};
+const cleanedSubmission = stripUndefinedProperties(dirtySubmission);
+assert.equal('studentRef' in cleanedSubmission, false);
+assert.equal('q2' in cleanedSubmission.answers, false);
+assert.deepEqual(cleanedSubmission.answers.q_speak, {
+  audioDataUrl: 'data:audio/webm;base64,AAA=',
+  durationSeconds: 4,
+});
+assert.deepEqual(cleanedSubmission.answers.q_multi, ['a', 'b']);
 
 console.log('✅ All SayarCheck Phase 1 + Phase 2 + Phase 4 + Phase 5 + Profile integration tests passed!');

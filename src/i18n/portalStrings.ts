@@ -131,6 +131,16 @@ export const PORTAL_STRINGS = {
     saved: { en: 'Saved', my: 'သိမ်းဆည်းပြီး' },
     timeLeft: { en: 'Time left', my: 'ကျန်အချိန်' },
     readingPassage: { en: 'Reading Passage', my: 'ဖတ်ရှုရန် စာပိုဒ်' },
+    splitView: { en: 'Split view', my: 'ဘေးချင်းယှဉ် ကြည့်ရန်' },
+    stackedView: { en: 'Stacked view', my: 'အပေါ်အောက် စီကြည့်ရန်' },
+    switchToSplitView: {
+      en: 'Switch to side-by-side reading view',
+      my: 'ဘေးချင်းယှဉ် ဖတ်ရှုသည့်ပုံစံသို့ ပြောင်းမည်',
+    },
+    switchToStackedView: {
+      en: 'Switch to stacked reading view',
+      my: 'အပေါ်အောက် စီဖတ်ရှုသည့်ပုံစံသို့ ပြောင်းမည်',
+    },
     selectAll: {
       en: 'Select all that apply',
       my: 'မှန်ကန်သောအဖြေ အားလုံးကို ရွေးပါ',

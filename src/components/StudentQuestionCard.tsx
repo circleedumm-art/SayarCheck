@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { Check, CheckCircle2, XCircle, ArrowLeft, ArrowRight, Bookmark } from 'lucide-react';
+import { Check, CheckCircle2, XCircle, ArrowLeft, ArrowRight, Bookmark, Lightbulb } from 'lucide-react';
 import {
   type AnswerValue,
   type Question,
@@ -102,6 +102,12 @@ export function StudentQuestionCard({
   const arrayVal = Array.isArray(value) ? value : [];
 
   const promptData = resolveContent(question.prompt, question.promptMy, locale);
+  const hintData = resolveContent(question.hint ?? '', question.hintMy, locale);
+  const explanationData = resolveContent(
+    question.explanation ?? '',
+    question.explanationMy,
+    locale
+  );
   const skillLabel =
     locale === 'both'
       ? `${PORTAL_STRINGS.skills[question.skill].en} · ${PORTAL_STRINGS.skills[question.skill].my}`
@@ -129,7 +135,7 @@ export function StudentQuestionCard({
       value={stringVal}
       onChange={(e) => onChange(e.target.value)}
       lang={locale === 'my' ? 'my' : 'en'}
-      className={`mx-1 inline-block max-w-full rounded-xl border px-3 py-1.5 text-sm font-semibold focus:outline-none focus:ring-4 ${
+      className={`mx-1 inline-block min-h-10 max-w-full rounded-xl border-2 px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-4 ${
         isMyUI ? 'font-my' : ''
       } ${
         isQuiz
@@ -263,7 +269,7 @@ export function StudentQuestionCard({
               type="button"
               onClick={onToggleFlag}
               lang={isMyUI ? 'my' : 'en'}
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+              className={`inline-flex min-h-9 items-center gap-1 rounded-full border px-3 py-1.5 text-[11px] font-semibold cursor-pointer ${
                 isMyUI ? 'font-my' : ''
               } ${
                 isFlagged
@@ -315,6 +321,17 @@ export function StudentQuestionCard({
         </div>
       )}
 
+      {/* Optional Question Image */}
+      {question.imageUrl?.trim() && (
+        <div className="mb-4">
+          <img
+            src={question.imageUrl.trim()}
+            alt="Question illustration"
+            className="max-h-72 w-auto max-w-full rounded-xl border border-[var(--sc-border)] object-contain"
+          />
+        </div>
+      )}
+
       {/* Prompt + Input */}
       {question.type === 'dropdown' ? (
         renderDropdownPrompt()
@@ -335,6 +352,33 @@ export function StudentQuestionCard({
           )}
         </div>
       )}
+
+      {/* Optional Hint */}
+      {question.hint?.trim() || question.hintMy?.trim() ? (
+        <details className="mt-3 rounded-xl border border-[var(--sc-border)] bg-[var(--sc-surface-soft)] px-3.5 py-2 text-xs">
+          <summary className="flex min-h-8 cursor-pointer list-none items-center gap-1.5 font-semibold text-[var(--sc-muted)] hover:text-[var(--sc-ink)] [&::-webkit-details-marker]:hidden">
+            <Lightbulb className="h-3.5 w-3.5 shrink-0" />
+            {locale === 'my' ? 'အရိပ်အမြွက်' : locale === 'both' ? 'Hint · အရိပ်အမြွက်' : 'Hint'}
+          </summary>
+          <div className="pb-1 pt-1 space-y-1">
+            {hintData.primary && (
+              <p
+                lang={hintData.primaryLang}
+                className={`text-[var(--sc-ink)] ${
+                  hintData.primaryLang === 'my' ? 'font-my' : ''
+                }`}
+              >
+                {hintData.primary}
+              </p>
+            )}
+            {hintData.secondary && (
+              <p lang="my" className="font-my text-[var(--sc-muted)]">
+                {hintData.secondary}
+              </p>
+            )}
+          </div>
+        </details>
+      ) : null}
 
       {/* Single Choice MCQ */}
       {question.type === 'mcq_single' && (
@@ -359,7 +403,8 @@ export function StudentQuestionCard({
                 key={opt.id}
                 type="button"
                 onClick={() => onChange(opt.id)}
-                className={`press-bounce w-full flex items-center gap-3.5 border px-4 py-3 text-left text-sm cursor-pointer ${
+                aria-pressed={selected}
+                className={`press-bounce w-full min-h-[52px] flex items-center gap-3.5 border-2 px-4 py-3.5 text-left text-sm cursor-pointer ${
                   isQuiz ? 'rounded-2xl font-medium' : isExam ? 'rounded-xl' : 'rounded-xl'
                 } ${optionStyle} ${selected && isQuiz ? 'animate-snap-pop' : ''}`}
               >
@@ -429,7 +474,8 @@ export function StudentQuestionCard({
                 key={opt.id}
                 type="button"
                 onClick={() => toggleMulti(opt.id)}
-                className={`press-bounce w-full flex items-center gap-3.5 border px-4 py-3 text-left text-sm cursor-pointer ${
+                aria-pressed={selected}
+                className={`press-bounce w-full min-h-[52px] flex items-center gap-3.5 border-2 px-4 py-3.5 text-left text-sm cursor-pointer ${
                   isQuiz ? 'rounded-2xl font-medium' : isExam ? 'rounded-xl' : 'rounded-xl'
                 } ${optionStyle} ${selected && isQuiz ? 'animate-snap-pop' : ''}`}
               >
@@ -603,6 +649,32 @@ export function StudentQuestionCard({
           </p>
         </div>
       )}
+
+      {/* Optional Explanation (revealed after checking / submitting) */}
+      {checked &&
+        (question.explanation?.trim() || question.explanationMy?.trim()) && (
+          <div className="mt-4 rounded-xl border border-[var(--sc-complement)]/30 bg-[var(--sc-complement-soft)]/50 px-3.5 py-3 text-xs">
+            <p className="mb-1 flex items-center gap-1.5 font-bold uppercase tracking-wider text-[var(--sc-complement-ink)]">
+              <Lightbulb className="h-3.5 w-3.5" />
+              Explanation
+            </p>
+            {explanationData.primary && (
+              <p
+                lang={explanationData.primaryLang}
+                className={`text-[var(--sc-ink)] ${
+                  explanationData.primaryLang === 'my' ? 'font-my' : 'leading-relaxed'
+                }`}
+              >
+                {explanationData.primary}
+              </p>
+            )}
+            {explanationData.secondary && (
+              <p lang="my" className="font-my mt-1 text-[var(--sc-muted)]">
+                {explanationData.secondary}
+              </p>
+            )}
+          </div>
+        )}
 
       {/* Quiz Instant Feedback */}
       {showInstantFeedback && !isManual && (

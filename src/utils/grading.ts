@@ -267,6 +267,63 @@ export function gradeSubmission(
   };
 }
 
+/**
+ * Deep-clones a question for the builder's Duplicate action while assigning
+ * fresh unique ids to the question and every nested option / pair / item.
+ * Option-keyed answer keys are remapped so the clone stays correct.
+ */
+export function cloneQuestion(question: Question): Question {
+  const cloned: Question = {
+    ...question,
+    id: generateId('q'),
+  };
+
+  if (question.options) {
+    const optionIdMap = new Map<string, string>();
+    cloned.options = question.options.map((option) => {
+      const id = generateId('opt');
+      optionIdMap.set(option.id, id);
+      return { ...option, id };
+    });
+    if (
+      question.correctAnswers &&
+      (question.type === 'mcq_single' ||
+        question.type === 'mcq_multi' ||
+        question.type === 'dropdown')
+    ) {
+      cloned.correctAnswers = question.correctAnswers.map(
+        (answer) => optionIdMap.get(answer) ?? answer
+      );
+    }
+  }
+
+  if (question.pairs) {
+    cloned.pairs = question.pairs.map((pair) => ({
+      ...pair,
+      id: generateId('pair'),
+    }));
+  }
+
+  if (question.sequenceItems) {
+    cloned.sequenceItems = question.sequenceItems.map((item) => ({
+      ...item,
+      id: generateId('seq'),
+    }));
+  }
+
+  if (question.correctAnswers) {
+    cloned.correctAnswers = [...(cloned.correctAnswers ?? question.correctAnswers)];
+  }
+  if (question.acceptedVariants) {
+    cloned.acceptedVariants = [...question.acceptedVariants];
+  }
+  if (question.wordBank) {
+    cloned.wordBank = [...question.wordBank];
+  }
+
+  return cloned;
+}
+
 export function applyManualGrades(
   test: Test,
   submission: Submission,
