@@ -28,6 +28,10 @@ import { AppShell } from '../components/AppShell';
 import { ModeBadge, SkillBadge, TestStatusBadge } from '../components/Badges';
 import { QuestionEditor } from '../components/QuestionEditor';
 import { AudioFieldEditor } from '../components/AudioFieldEditor';
+import {
+  GenerateWithAiModal,
+  type AiQuizInsertPayload,
+} from '../components/GenerateWithAiModal';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getTestById, saveTest } from '../services/storage';
@@ -146,6 +150,7 @@ export function BuilderPage() {
   const [showSetupMy, setShowSetupMy] = useState(false);
   const [openSectionMy, setOpenSectionMy] = useState<Record<string, boolean>>({});
   const [openSectionPanels, setOpenSectionPanels] = useState<Record<string, boolean>>({});
+  const [aiModalSectionId, setAiModalSectionId] = useState<string | null>(null);
   const [showStudentPicker, setShowStudentPicker] = useState(false);
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [sayarLogStudents, setSayarLogStudents] = useState<SayarLogStudent[]>([]);
@@ -424,6 +429,72 @@ export function BuilderPage() {
       ...sec,
       questions: [...sec.questions, createBlankQuestion(sec.skill)],
     }));
+  };
+
+  const handleAiInsert = (payload: AiQuizInsertPayload) => {
+    const targetSectionId = aiModalSectionId;
+    const chosenCount = payload.questions.length;
+    const hasPassage = payload.includePassage && Boolean(payload.passageText?.trim());
+
+    setTest((prev) => {
+      if (!prev) return prev;
+      if (hasPassage) {
+        const newSection: TestSection = {
+          id: generateId('sec'),
+          title: payload.passageTitle?.trim() || 'Reading Passage',
+          skill: 'reading',
+          passage: payload.passageText?.trim() ?? '',
+          ...(payload.sideBySideReading ? { sideBySideReading: true } : {}),
+          questions: payload.questions,
+        };
+        return { ...prev, sections: [...prev.sections, newSection] };
+      }
+
+      const target = prev.sections.find((section) => section.id === targetSectionId);
+      if (target) {
+        return {
+          ...prev,
+          sections: prev.sections.map((section) =>
+            section.id === target.id
+              ? { ...section, questions: [...section.questions, ...payload.questions] }
+              : section
+          ),
+        };
+      }
+
+      // Fallback if the original section was removed while the modal was open.
+      if (prev.sections.length === 0) {
+        return {
+          ...prev,
+          sections: [
+            {
+              id: generateId('sec'),
+              title: 'Section 1',
+              skill: 'reading',
+              passage: '',
+              questions: payload.questions,
+            },
+          ],
+        };
+      }
+      return {
+        ...prev,
+        sections: prev.sections.map((section, index) =>
+          index === 0
+            ? { ...section, questions: [...section.questions, ...payload.questions] }
+            : section
+        ),
+      };
+    });
+
+    setAiModalSectionId(null);
+    if (hasPassage) {
+      toast(
+        `${chosenCount} question${chosenCount === 1 ? '' : 's'} added in a new reading passage section`
+      );
+    } else {
+      toast(`${chosenCount} question${chosenCount === 1 ? '' : 's'} added to the test`);
+    }
   };
 
   const duplicateQuestionInSection = (secId: string, qIndex: number) => {
@@ -1406,14 +1477,24 @@ export function BuilderPage() {
                   />
                 ))}
 
-                <button
-                  type="button"
-                  onClick={() => addQuestionToSection(section.id)}
-                  className="sc-chip-add w-full inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border-dashed py-3 text-sm font-semibold cursor-pointer"
-                >
-                  <Plus className="h-4 w-4" />
-                  Add Question to {section.title || `Section ${sIdx + 1}`}
-                </button>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => addQuestionToSection(section.id)}
+                    className="sc-chip-add w-full inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border-dashed py-3 text-sm font-semibold cursor-pointer"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Add Question to {section.title || `Section ${sIdx + 1}`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAiModalSectionId(section.id)}
+                    className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[var(--sc-border-strong)] bg-[var(--sc-surface)] px-4 py-3 text-sm font-semibold sc-ink shadow-xs transition hover:border-[var(--sc-primary)] hover:bg-[var(--sc-surface-tint)] cursor-pointer"
+                  >
+                    <Sparkles className="h-4 w-4 text-[var(--sc-primary)]" />
+                    Generate with AI
+                  </button>
+                </div>
               </div>
             </section>
           ))}
@@ -1714,6 +1795,17 @@ export function BuilderPage() {
           </div>
         </div>
       )}
+      {aiModalSectionId && (() => {
+        const aiSection = test.sections.find((section) => section.id === aiModalSectionId);
+        return (
+          <GenerateWithAiModal
+            onClose={() => setAiModalSectionId(null)}
+            onInsert={handleAiInsert}
+            sectionTitle={aiSection?.title || 'Test Builder'}
+            defaultSkill={aiSection?.skill}
+          />
+        );
+      })()}
     </AppShell>
   );
 }

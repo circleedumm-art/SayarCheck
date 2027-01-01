@@ -35,6 +35,20 @@ VITE_FIREBASE_APP_ID=...
 
 Without `.env`, click **Continue in Demo Mode** on `/login` to explore every feature immediately.
 
+### AI Quiz Generator Setup
+
+The **Generate with AI** button in the Test Builder calls the serverless function `api/generate-quiz.ts`. Add these server-side environment variables (never prefix the Gemini key with `VITE_`):
+
+```env
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=gemini-2.5-flash # optional override
+FIREBASE_PROJECT_ID=your_firebase_project_id # optional; defaults to VITE_FIREBASE_PROJECT_ID
+```
+
+- When a Firebase project is configured, teachers must be signed in with Firebase so the endpoint can verify their ID token. Demo Mode still works when Firebase is not configured.
+- PDF, DOCX, TXT, and MD files are read in the browser; only extracted text (capped at 25,000 characters) is sent to the API.
+- `npm run dev` only serves the Vite frontend. Use `vercel dev` (or deploy to Vercel) to test the `/api/generate-quiz` endpoint locally.
+
 ## Scripts
 
 - `npm run dev` — Start Vite development server
